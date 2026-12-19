@@ -1,4 +1,10 @@
-import { Notice, TextFileView, TFile, WorkspaceLeaf } from "obsidian";
+import {
+  Notice,
+  TextFileView,
+  TFile,
+  WorkspaceLeaf,
+  type ViewStateResult,
+} from "obsidian";
 import React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type ExcaliNotePlugin from "../main";
@@ -10,9 +16,101 @@ import {
   type ExcaliNoteFileRef,
 } from "../core/fileFormat";
 import type { SceneSnapshot } from "../core/sceneStore";
+import { VIEW_TYPE_EXCALINOTE } from "../core/viewRouting";
 import { ExcaliNoteShell } from "../components/ExcaliNoteShell";
 
-export const VIEW_TYPE_EXCALINOTE = "excalinote-view";
+export { VIEW_TYPE_EXCALINOTE };
+
+interface ErrorBoundaryProps {
+  filePath?: string;
+  onOpenAsMarkdown?: () => void;
+  onRetry?: () => void;
+  children: React.ReactNode;
+}
+
+interface ErrorBoundaryState {
+  error: Error | null;
+  componentStack: string;
+}
+
+class ExcaliNoteErrorBoundary extends React.Component<
+  ErrorBoundaryProps,
+  ErrorBoundaryState
+> {
+  constructor(props: ErrorBoundaryProps) {
+    super(props);
+    this.state = { error: null, componentStack: "" };
+  }
+
+  static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    this.setState({
+      error,
+      componentStack: info.componentStack ?? "",
+    });
+  }
+
+  render(): React.ReactNode {
+    const { error, componentStack } = this.state;
+    if (!error) {
+      return this.props.children;
+    }
+
+    const stackSnippet = [error.stack, componentStack]
+      .filter(Boolean)
+      .join("\n")
+      .split("\n")
+      .slice(0, 14)
+      .join("\n");
+
+    return React.createElement(
+      "div",
+      { className: "excalinote-root en-recovery-screen" },
+      React.createElement(
+        "div",
+        { className: "en-recovery-card" },
+        React.createElement("h2", null, "ExcaliNote Render Error"),
+        React.createElement(
+          "p",
+          null,
+          this.props.filePath
+            ? `Failed to render ${this.props.filePath}. Your note file has NOT been modified.`
+            : "ExcaliNote hit a rendering error. Your note file has NOT been modified."
+        ),
+        React.createElement(
+          "pre",
+          { className: "en-recovery-error" },
+          `${error.message || String(error)}${stackSnippet ? `\n\n${stackSnippet}` : ""}`
+        ),
+        React.createElement(
+          "div",
+          { className: "en-recovery-actions" },
+          this.props.onOpenAsMarkdown &&
+            React.createElement(
+              "button",
+              {
+                className: "en-btn en-btn-primary",
+                onClick: this.props.onOpenAsMarkdown,
+              },
+              "Open as Markdown"
+            ),
+          this.props.onRetry &&
+            React.createElement(
+              "button",
+              {
+                className: "en-btn en-btn-ghost",
+                onClick: this.props.onRetry,
+              },
+              "Retry"
+            )
+        )
+      )
+    );
+  }
+}
 
 export class ExcaliNoteView extends TextFileView {
   plugin: ExcaliNotePlugin;
@@ -31,6 +129,10 @@ export class ExcaliNoteView extends TextFileView {
     return VIEW_TYPE_EXCALINOTE;
   }
 
+  canAcceptExtension(extension: string): boolean {
+    return extension === "md";
+  }
+
   getDisplayText(): string {
     if (this.currentDoc?.metadata.title) {
       return this.currentDoc.metadata.title;
@@ -42,8 +144,47 @@ export class ExcaliNoteView extends TextFileView {
     return "pen-tool";
   }
 
+  getState(): Record<string, unknown> {
+    const base = super.getState() ?? {};
+    if (this.file) {
+      return { ...base, file: this.file.path };
+    }
+    return base;
+  }
+
+  async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    try {
+      await super.setState(state, result);
+    } catch (err) {
+      this.renderDiagnosticErrorUI(err, this.data ?? "");
+      return;
+    }
+
+    const filePath =
+      state && typeof state === "object" && "file" in state
+        ? (state as { file?: unknown }).file
+        : undefined;
+    if (!this.isLoaded && typeof filePath === "string" && filePath) {
+      const target = this.app.vault.getAbstractFileByPath(filePath);
+      if (target instanceof TFile) {
+        try {
+          this.file = target;
+          const fresh = await this.app.vault.read(target);
+          this.data = fresh;
+          await this.renderFromRawData(fresh);
+        } catch (err) {
+          this.renderDiagnosticErrorUI(err, this.data ?? "");
+        }
+      }
+    }
+  }
+
   async onOpen(): Promise<void> {
-    await this.plugin.assetLoader.ensureFontsLoaded();
+    try {
+      await this.plugin.assetLoader.ensureFontsLoaded();
+    } catch (err) {
+      console.error("[ExcaliNote] Font preload warning:", err);
+    }
     this.registerLifecycleFlush();
   }
 
@@ -63,6 +204,14 @@ export class ExcaliNoteView extends TextFileView {
     this.unmountReact();
     this.currentDoc = null;
     this.isLoaded = false;
+  }
+
+  async onLoadFile(file: TFile): Promise<void> {
+    try {
+      await super.onLoadFile(file);
+    } catch (err) {
+      this.renderDiagnosticErrorUI(err, this.data ?? "");
+    }
   }
 
   async onUnloadFile(file: TFile): Promise<void> {
@@ -119,7 +268,9 @@ export class ExcaliNoteView extends TextFileView {
   setViewData(data: string, clear: boolean): void {
     this.data = data;
     if (clear || !this.isLoaded) {
-      void this.renderFromRawData(data);
+      void this.renderFromRawData(data).catch((err) => {
+        this.renderDiagnosticErrorUI(err, data);
+      });
     }
   }
 
@@ -135,7 +286,6 @@ export class ExcaliNoteView extends TextFileView {
 
     const doc = parsed.doc;
     if (!rawData.trim()) {
-      // Apply user defaults to brand-new blank file
       const defaults = createDefaultDocument(fallbackTitle, {
         mode: this.plugin.settings.defaultMode,
         pageSize: this.plugin.settings.defaultPageSize,
@@ -150,47 +300,78 @@ export class ExcaliNoteView extends TextFileView {
     this.currentDoc = doc;
     this.isLoaded = true;
 
-    const binaryFiles = await this.plugin.assetManager.hydrateBinaryFiles(doc.files);
+    try {
+      const binaryFiles = await this.plugin.assetManager.hydrateBinaryFiles(doc.files);
 
-    this.unmountReact();
-    this.contentEl.empty();
-    const mountEl = this.contentEl.createDiv({ cls: "excalinote-view-host" });
-    this.reactRoot = createRoot(mountEl);
+      this.unmountReact();
+      this.contentEl.empty();
+      const mountEl = this.contentEl.createDiv({ cls: "excalinote-view-host" });
+      this.reactRoot = createRoot(mountEl);
 
-    this.reactRoot.render(
-      React.createElement(ExcaliNoteShell, {
-        obsidianApp: this.app,
-        file: this.file,
-        initialDoc: doc,
-        initialBinaryFiles: binaryFiles,
-        settings: this.plugin.settings,
-        assetLoader: this.plugin.assetLoader,
-        assetManager: this.plugin.assetManager,
-        onUpdateSettings: async (patch) => {
-          Object.assign(this.plugin.settings, patch);
-          await this.plugin.saveSettings();
-        },
-        onSaveDocument: async (
-          snapshot: SceneSnapshot,
-          docMeta: ExcaliNoteDocument["metadata"],
-          pageConfig: ExcaliNoteDocument["pageConfig"]
-        ) => {
-          await this.persistSnapshot(snapshot, docMeta, pageConfig);
-        },
-        onOpenNoteFile: (targetFile: TFile) => {
-          void this.leaf.openFile(targetFile);
-        },
-        onCreateNewNote: (folderPath?: string) => {
-          void this.plugin.createNewNote(folderPath);
-        },
-        onImportExcalidraw: (targetFile: TFile) => {
-          void this.plugin.importExcalidrawFile(targetFile);
-        },
-        onRegisterFlush: (fn) => {
-          this.flushHandler = fn;
-        },
-      })
-    );
+      const openAsMarkdown = this.file
+        ? () => {
+            if (this.file) {
+              void this.plugin.openFileAsMarkdown(this.file, this.leaf);
+            }
+          }
+        : undefined;
+
+      const retryLoad = this.file
+        ? () => {
+            if (this.file) {
+              void this.app.vault.read(this.file).then((fresh) => {
+                void this.renderFromRawData(fresh);
+              });
+            }
+          }
+        : undefined;
+
+      this.reactRoot.render(
+        React.createElement(
+          ExcaliNoteErrorBoundary,
+          {
+            filePath: this.file?.path,
+            onOpenAsMarkdown: openAsMarkdown,
+            onRetry: retryLoad,
+            children: null,
+          },
+          React.createElement(ExcaliNoteShell, {
+            obsidianApp: this.app,
+            file: this.file,
+            initialDoc: doc,
+            initialBinaryFiles: binaryFiles,
+            settings: this.plugin.settings,
+            assetLoader: this.plugin.assetLoader,
+            assetManager: this.plugin.assetManager,
+            onUpdateSettings: async (patch) => {
+              Object.assign(this.plugin.settings, patch);
+              await this.plugin.saveSettings();
+            },
+            onSaveDocument: async (
+              snapshot: SceneSnapshot,
+              docMeta: ExcaliNoteDocument["metadata"],
+              pageConfig: ExcaliNoteDocument["pageConfig"]
+            ) => {
+              await this.persistSnapshot(snapshot, docMeta, pageConfig);
+            },
+            onOpenNoteFile: (targetFile: TFile) => {
+              void this.plugin.openFileInExcaliNote(targetFile, this.leaf);
+            },
+            onCreateNewNote: (folderPath?: string) => {
+              void this.plugin.createNewNote(folderPath);
+            },
+            onImportExcalidraw: (targetFile: TFile) => {
+              void this.plugin.importExcalidrawFile(targetFile, this.leaf);
+            },
+            onRegisterFlush: (fn) => {
+              this.flushHandler = fn;
+            },
+          })
+        )
+      );
+    } catch (err) {
+      this.renderDiagnosticErrorUI(err, rawData);
+    }
   }
 
   private async persistSnapshot(
@@ -238,6 +419,58 @@ export class ExcaliNoteView extends TextFileView {
     await this.app.vault.modify(this.file, serialized);
   }
 
+  private renderDiagnosticErrorUI(err: unknown, rawContent: string): void {
+    this.unmountReact();
+    this.contentEl.empty();
+    this.isLoaded = false;
+
+    const message = err instanceof Error ? err.message : String(err);
+    const stackSnippet =
+      err instanceof Error && err.stack
+        ? err.stack.split("\n").slice(0, 12).join("\n")
+        : "";
+
+    const root = this.contentEl.createDiv({ cls: "excalinote-root en-recovery-screen" });
+    const card = root.createDiv({ cls: "en-recovery-card" });
+    card.createEl("h2", { text: "ExcaliNote Mount Error" });
+    card.createEl("p", {
+      text: this.file
+        ? `ExcaliNote could not mount ${this.file.path}. Your file has NOT been modified.`
+        : "ExcaliNote could not mount this view. Your file has NOT been modified.",
+    });
+    card.createEl("pre", {
+      cls: "en-recovery-error",
+      text: stackSnippet ? `${message}\n\n${stackSnippet}` : message,
+    });
+
+    const btnRow = card.createDiv({ cls: "en-recovery-actions" });
+    if (this.file) {
+      const target = this.file;
+      const mdBtn = btnRow.createEl("button", {
+        cls: "en-btn en-btn-primary",
+        text: "Open as Markdown",
+      });
+      mdBtn.addEventListener("click", () => {
+        void this.plugin.openFileAsMarkdown(target, this.leaf);
+      });
+
+      const retryBtn = btnRow.createEl("button", {
+        cls: "en-btn en-btn-ghost",
+        text: "Retry Load",
+      });
+      retryBtn.addEventListener("click", async () => {
+        const fresh = await this.app.vault.read(target);
+        void this.renderFromRawData(fresh);
+      });
+    }
+
+    if (rawContent) {
+      const rawBox = card.createEl("textarea", { cls: "en-recovery-raw" });
+      rawBox.readOnly = true;
+      rawBox.value = rawContent;
+    }
+  }
+
   private renderRecoveryUI(errorMessage: string, rawContent: string): void {
     this.unmountReact();
     this.contentEl.empty();
@@ -252,8 +485,19 @@ export class ExcaliNoteView extends TextFileView {
     card.createEl("pre", { cls: "en-recovery-error", text: errorMessage });
 
     const btnRow = card.createDiv({ cls: "en-recovery-actions" });
+    if (this.file) {
+      const target = this.file;
+      const mdBtn = btnRow.createEl("button", {
+        cls: "en-btn en-btn-primary",
+        text: "Open as Markdown",
+      });
+      mdBtn.addEventListener("click", () => {
+        void this.plugin.openFileAsMarkdown(target, this.leaf);
+      });
+    }
+
     const retryBtn = btnRow.createEl("button", {
-      cls: "en-btn en-btn-primary",
+      cls: "en-btn en-btn-ghost",
       text: "Retry Load",
     });
     retryBtn.addEventListener("click", async () => {

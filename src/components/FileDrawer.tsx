@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { TFile, TFolder, type App } from "obsidian";
 import { EXCALINOTE_EXTENSION } from "../core/fileFormat";
+import { isExcalidrawPath, isExcaliNoteFile } from "../core/viewRouting";
 
 interface FileDrawerProps {
   app: App;
@@ -60,13 +61,13 @@ export const FileDrawer: React.FC<FileDrawerProps> = ({
     walk(app.vault.getRoot());
 
     const excalinotes = allFiles
-      .filter((f) => f.path.endsWith(`.${EXCALINOTE_EXTENSION}`))
+      .filter((f) => isExcaliNoteFile(app, f))
       .filter((f) => !q || f.path.toLowerCase().includes(q))
       .filter((f) => !selectedFolder || f.path.startsWith(`${selectedFolder}/`))
       .sort((a, b) => b.stat.mtime - a.stat.mtime);
 
     const excalidraws = allFiles
-      .filter((f) => f.path.endsWith(".excalidraw.md") || f.path.endsWith(".excalidraw"))
+      .filter((f) => isExcalidrawPath(f.path))
       .filter((f) => !q || f.path.toLowerCase().includes(q))
       .slice(0, 20);
 
