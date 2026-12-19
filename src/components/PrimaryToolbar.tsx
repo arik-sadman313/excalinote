@@ -5,6 +5,7 @@ import {
   Redo2,
   MousePointer2,
   Lasso,
+  Hand,
   Highlighter,
   Sparkles,
   Eraser,
@@ -50,7 +51,7 @@ interface PrimaryToolbarProps {
   onToggleStylusOnly: () => void;
   onExportPdf: () => void;
   saveStatus?: SaveStatus;
-  saveStatusLabel: string;
+  saveStatusLabel?: string;
 }
 
 const ICON_SIZE = 17;
@@ -81,8 +82,6 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
   stylusOnly,
   onToggleStylusOnly,
   onExportPdf,
-  saveStatus = "saved",
-  saveStatusLabel,
 }) => {
   const modeLabel =
     pageConfig.mode === "infinite"
@@ -162,6 +161,16 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
             aria-label="Lasso"
           >
             <Lasso size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+          </button>
+
+          <button
+            type="button"
+            className={`en-icon-btn ${activeTool === "hand" ? "is-active" : ""}`}
+            onClick={() => onSelectTool("hand", activeTool === "hand")}
+            title="Hand / Pan Tool (scroll & drag canvas)"
+            aria-label="Hand / Pan Tool"
+          >
+            <Hand size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           {/* Quick Pen Presets */}
@@ -286,16 +295,6 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
 
         {/* Right utility group */}
         <div className="en-tool-group en-tool-group-right">
-          {saveStatusLabel && (
-            <span
-              className={`en-save-badge is-${saveStatus}`}
-              title={`Note status: ${saveStatusLabel}`}
-            >
-              <span className="en-save-dot" />
-              <span>{saveStatusLabel}</span>
-            </span>
-          )}
-
           <button
             type="button"
             className="en-icon-btn en-theme-btn"

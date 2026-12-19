@@ -33,7 +33,10 @@ function utf8ToBase64(str: string): string {
   return btoa(binary);
 }
 
-export function getPaperColors(paperTheme: PaperTheme): {
+export function getPaperColors(
+  paperTheme: PaperTheme,
+  isDarkTheme = false
+): {
   bg: string;
   border: string;
   line: string;
@@ -55,33 +58,61 @@ export function getPaperColors(paperTheme: PaperTheme): {
         margin: "rgba(244,63,94,0.45)",
       };
     case "ruled":
-      return {
-        bg: "#f8fafc",
-        border: "#cbd5e1",
-        line: "rgba(59,130,246,0.22)",
-        margin: "rgba(244,63,94,0.45)",
-      };
+      return isDarkTheme
+        ? {
+            bg: "#111827",
+            border: "#334155",
+            line: "rgba(148,163,184,0.16)",
+            margin: "rgba(244,63,94,0.38)",
+          }
+        : {
+            bg: "#f8fafc",
+            border: "#cbd5e1",
+            line: "rgba(59,130,246,0.22)",
+            margin: "rgba(244,63,94,0.45)",
+          };
     case "dot":
-      return {
-        bg: "#f8fafc",
-        border: "#cbd5e1",
-        line: "rgba(100,116,139,0.4)",
-        margin: "rgba(244,63,94,0.45)",
-      };
+      return isDarkTheme
+        ? {
+            bg: "#111827",
+            border: "#334155",
+            line: "rgba(148,163,184,0.28)",
+            margin: "rgba(244,63,94,0.38)",
+          }
+        : {
+            bg: "#f8fafc",
+            border: "#cbd5e1",
+            line: "rgba(100,116,139,0.4)",
+            margin: "rgba(244,63,94,0.45)",
+          };
     case "grid":
-      return {
-        bg: "#f8fafc",
-        border: "#cbd5e1",
-        line: "rgba(59,130,246,0.18)",
-        margin: "rgba(244,63,94,0.45)",
-      };
+      return isDarkTheme
+        ? {
+            bg: "#111827",
+            border: "#334155",
+            line: "rgba(148,163,184,0.16)",
+            margin: "rgba(244,63,94,0.38)",
+          }
+        : {
+            bg: "#f8fafc",
+            border: "#cbd5e1",
+            line: "rgba(59,130,246,0.18)",
+            margin: "rgba(244,63,94,0.45)",
+          };
     case "cornell":
-      return {
-        bg: "#fefce8",
-        border: "#cbd5e1",
-        line: "rgba(59,130,246,0.2)",
-        margin: "rgba(239,68,68,0.5)",
-      };
+      return isDarkTheme
+        ? {
+            bg: "#141923",
+            border: "#334155",
+            line: "rgba(148,163,184,0.16)",
+            margin: "rgba(244,63,94,0.4)",
+          }
+        : {
+            bg: "#fefce8",
+            border: "#cbd5e1",
+            line: "rgba(59,130,246,0.2)",
+            margin: "rgba(239,68,68,0.5)",
+          };
     case "dark":
     default:
       return {
@@ -96,9 +127,10 @@ export function getPaperColors(paperTheme: PaperTheme): {
 export function buildPaperSvgDataUrl(
   paperTheme: PaperTheme,
   w: number,
-  h: number
+  h: number,
+  isDarkTheme = false
 ): DataURL {
-  const pal = getPaperColors(paperTheme);
+  const pal = getPaperColors(paperTheme, isDarkTheme);
   const parts: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`,
     `<rect x="0" y="0" width="${w}" height="${h}" fill="${pal.bg}" stroke="${pal.border}" stroke-width="2"/>`,
@@ -192,7 +224,8 @@ export function createPageFrameElement(
 export function syncPaperFrames(
   elements: readonly ExcalidrawElement[],
   pageConfig: ExcaliNotePageConfig,
-  api: ExcalidrawImperativeAPI
+  api: ExcalidrawImperativeAPI,
+  isDarkTheme = false
 ): ExcalidrawElement[] {
   const contentEls = elements.filter((el) => {
     const c = parseCustomData(el.customData);
@@ -212,7 +245,7 @@ export function syncPaperFrames(
     }
   }
 
-  const paperFileId = `paper_${pageConfig.paperTheme}_${pageConfig.pageWidthPx}x${pageConfig.pageHeightPx}` as BinaryFileData["id"];
+  const paperFileId = `paper_${pageConfig.paperTheme}_${isDarkTheme ? "dark" : "light"}_${pageConfig.pageWidthPx}x${pageConfig.pageHeightPx}` as BinaryFileData["id"];
   api.addFiles([
     {
       id: paperFileId,
@@ -220,7 +253,8 @@ export function syncPaperFrames(
       dataURL: buildPaperSvgDataUrl(
         pageConfig.paperTheme,
         pageConfig.pageWidthPx,
-        pageConfig.pageHeightPx
+        pageConfig.pageHeightPx,
+        isDarkTheme
       ),
       created: Date.now(),
     },

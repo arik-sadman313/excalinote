@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, X } from "lucide-react";
 import { LATEX_SNIPPETS, renderLatexHtml } from "../tools/latexTool";
+import { clampPopoverPosition } from "../core/popoverState";
 
 const LATEX_COLORS = [
   "#e2e8f0",
@@ -90,12 +91,23 @@ export const LatexPopover: React.FC<LatexPopoverProps> = ({
     onConfirm({ tex: tex.trim(), color, fontSize });
   };
 
+  const vw =
+    typeof window !== "undefined"
+      ? window.visualViewport?.width ?? window.innerWidth
+      : 1024;
+  const vh =
+    typeof window !== "undefined"
+      ? window.visualViewport?.height ?? window.innerHeight
+      : 768;
+  const pos = clampPopoverPosition(screenX, screenY, 370, 360, vw, vh, 54, 16);
+
   return (
     <div
       className="en-popover en-latex-popover"
       style={{
-        left: `${Math.max(12, Math.min(screenX, window.innerWidth - 380))}px`,
-        top: `${Math.max(56, Math.min(screenY, window.innerHeight - 340))}px`,
+        left: `${pos.left}px`,
+        top: `${pos.top}px`,
+        maxHeight: `${pos.maxHeight}px`,
       }}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
@@ -115,11 +127,11 @@ export const LatexPopover: React.FC<LatexPopoverProps> = ({
           </label>
           <button
             type="button"
-            className="en-icon-btn en-xs"
+            className="en-icon-btn en-popover-close"
             onClick={onCancel}
             aria-label="Close"
           >
-            <X size={14} />
+            <X size={15} />
           </button>
         </div>
       </div>
@@ -129,19 +141,26 @@ export const LatexPopover: React.FC<LatexPopoverProps> = ({
           <button
             key={c}
             type="button"
-            className={`en-color-dot en-dot-sm ${
+            className={`en-swatch ${
               color.toLowerCase() === c.toLowerCase() ? "is-active" : ""
             }`}
             style={{ backgroundColor: c }}
             onClick={() => setColor(c)}
+            aria-label={`Color ${c}`}
           />
         ))}
-        <input
-          type="color"
-          className="en-mini-color"
-          value={color}
-          onChange={(e) => setColor(e.target.value)}
-        />
+        <label
+          className="en-color-picker"
+          style={{ backgroundColor: color }}
+          title="Custom color"
+        >
+          <input
+            type="color"
+            value={color}
+            onChange={(e) => setColor(e.target.value)}
+            aria-label="Pick custom LaTeX color"
+          />
+        </label>
       </div>
 
       <div className="en-latex-chips">

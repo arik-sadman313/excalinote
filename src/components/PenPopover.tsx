@@ -1,5 +1,7 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { X } from "lucide-react";
 import type { PenPreset, PenTipStyle } from "../settings";
+import { normalizeHexColor } from "../core/popoverState";
 
 const QUICK_COLORS = [
   "#e2e8f0",
@@ -34,12 +36,37 @@ export const PenPopover: React.FC<PenPopoverProps> = ({
   onChange,
   onClose,
 }) => {
+  const [hexDraft, setHexDraft] = useState(preset.color);
+
+  useEffect(() => {
+    setHexDraft(preset.color);
+  }, [preset.color]);
+
+  const commitHexDraft = () => {
+    const valid = normalizeHexColor(hexDraft);
+    if (valid) {
+      onChange({ ...preset, color: valid });
+      setHexDraft(valid);
+    } else {
+      setHexDraft(preset.color);
+    }
+  };
+
   return (
-    <div className="en-popover en-pen-popover" onPointerDown={(e) => e.stopPropagation()}>
+    <div
+      className="en-popover en-pen-popover"
+      onPointerDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
       <div className="en-popover-header">
         <span>Pen {presetIndex + 1} Settings</span>
-        <button className="en-icon-btn en-xs" onClick={onClose} aria-label="Close">
-          ×
+        <button
+          type="button"
+          className="en-icon-btn en-popover-close"
+          onClick={onClose}
+          aria-label="Close"
+        >
+          <X size={15} />
         </button>
       </div>
 
@@ -49,22 +76,54 @@ export const PenPopover: React.FC<PenPopoverProps> = ({
           {QUICK_COLORS.map((c) => (
             <button
               key={c}
-              className={`en-color-dot ${
+              type="button"
+              className={`en-swatch ${
                 preset.color.toLowerCase() === c.toLowerCase() ? "is-active" : ""
               }`}
               style={{ backgroundColor: c }}
               onClick={() => onChange({ ...preset, color: c })}
               title={c}
+              aria-label={`Color ${c}`}
             />
           ))}
-          <label className="en-color-picker-wrap" title="Custom hex color">
+          <label
+            className="en-color-picker"
+            style={{ backgroundColor: preset.color }}
+            title="Custom color picker"
+          >
             <input
               type="color"
               value={preset.color}
               onChange={(e) => onChange({ ...preset, color: e.target.value })}
+              aria-label="Pick custom color"
             />
-            <span>Hex</span>
           </label>
+          <input
+            type="text"
+            className="en-hex-input"
+            maxLength={7}
+            value={hexDraft}
+            placeholder="#RRGGBB"
+            aria-label="Hex color"
+            onChange={(e) => {
+              const v = e.target.value;
+              setHexDraft(v);
+              const normalized = normalizeHexColor(v);
+              if (normalized && v.trim().length >= 6) {
+                onChange({ ...preset, color: normalized });
+              }
+            }}
+            onBlur={commitHexDraft}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitHexDraft();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                onClose();
+              }
+            }}
+          />
         </div>
       </div>
 
@@ -104,6 +163,7 @@ export const PenPopover: React.FC<PenPopoverProps> = ({
           {TIP_STYLES.map((tip) => (
             <button
               key={tip.id}
+              type="button"
               className={`en-seg-btn ${preset.tipStyle === tip.id ? "is-active" : ""}`}
               onClick={() => onChange({ ...preset, tipStyle: tip.id })}
             >

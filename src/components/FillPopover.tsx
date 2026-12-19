@@ -1,4 +1,6 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { X } from "lucide-react";
+import { normalizeHexColor } from "../core/popoverState";
 
 const FILL_COLORS = [
   "#38bdf8",
@@ -26,12 +28,37 @@ export const FillPopover: React.FC<FillPopoverProps> = ({
   onChangeOpacity,
   onClose,
 }) => {
+  const [hexDraft, setHexDraft] = useState(color);
+
+  useEffect(() => {
+    setHexDraft(color);
+  }, [color]);
+
+  const commitHexDraft = () => {
+    const valid = normalizeHexColor(hexDraft);
+    if (valid) {
+      onChangeColor(valid);
+      setHexDraft(valid);
+    } else {
+      setHexDraft(color);
+    }
+  };
+
   return (
-    <div className="en-popover en-fill-popover" onPointerDown={(e) => e.stopPropagation()}>
+    <div
+      className="en-popover en-fill-popover"
+      onPointerDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
       <div className="en-popover-header">
         <span>Region Fill</span>
-        <button className="en-icon-btn en-xs" onClick={onClose} aria-label="Close">
-          ×
+        <button
+          type="button"
+          className="en-icon-btn en-popover-close"
+          onClick={onClose}
+          aria-label="Close"
+        >
+          <X size={15} />
         </button>
       </div>
 
@@ -41,21 +68,53 @@ export const FillPopover: React.FC<FillPopoverProps> = ({
           {FILL_COLORS.map((c) => (
             <button
               key={c}
-              className={`en-color-dot ${
+              type="button"
+              className={`en-swatch ${
                 color.toLowerCase() === c.toLowerCase() ? "is-active" : ""
               }`}
               style={{ backgroundColor: c }}
               onClick={() => onChangeColor(c)}
+              aria-label={`Fill color ${c}`}
             />
           ))}
-          <label className="en-color-picker-wrap">
+          <label
+            className="en-color-picker"
+            style={{ backgroundColor: color }}
+            title="Custom hex color"
+          >
             <input
               type="color"
               value={color}
               onChange={(e) => onChangeColor(e.target.value)}
+              aria-label="Pick custom fill color"
             />
-            <span>Hex</span>
           </label>
+          <input
+            type="text"
+            className="en-hex-input"
+            maxLength={7}
+            value={hexDraft}
+            placeholder="#RRGGBB"
+            aria-label="Hex fill color"
+            onChange={(e) => {
+              const v = e.target.value;
+              setHexDraft(v);
+              const normalized = normalizeHexColor(v);
+              if (normalized && v.trim().length >= 6) {
+                onChangeColor(normalized);
+              }
+            }}
+            onBlur={commitHexDraft}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitHexDraft();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                onClose();
+              }
+            }}
+          />
         </div>
       </div>
 

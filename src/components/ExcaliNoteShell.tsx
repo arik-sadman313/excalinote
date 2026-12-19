@@ -106,6 +106,8 @@ import { PageStrip } from "./PageStrip";
 import { SelectionBar } from "./SelectionBar";
 import { FileDrawer } from "./FileDrawer";
 import { OverlayCanvas, selectElementsInLasso } from "./OverlayCanvas";
+import { CanvasScrollbars } from "./CanvasScrollbars";
+import type { OpenPopoverKind } from "../core/popoverState";
 
 export interface ExcaliNoteShellProps {
   obsidianApp: ObsidianApp;
@@ -197,10 +199,10 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
 
   const [activePenIndex, setActivePenIndex] = useState<number>(settings.activePenIndex);
   const [penPresets, setPenPresets] = useState<PenPreset[]>(settings.penPresets);
-  const [penPopoverIndex, setPenPopoverIndex] = useState<number | null>(null);
-  const [themePopoverOpen, setThemePopoverOpen] = useState(false);
-  const [eraserPopoverOpen, setEraserPopoverOpen] = useState(false);
-  const [fillPopoverOpen, setFillPopoverOpen] = useState(false);
+  const [openPopover, setOpenPopover] = useState<OpenPopoverKind>("none");
+  const openPopoverRef = useRef<OpenPopoverKind>("none");
+  openPopoverRef.current = openPopover;
+  const [penPopoverIndex, setPenPopoverIndex] = useState<number>(settings.activePenIndex);
 
   const [eraserMode, setEraserMode] = useState<"by-size" | "whole-stroke">(
     settings.eraserMode
@@ -209,7 +211,6 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
   const [fillColor, setFillColor] = useState<string>(settings.fillColor);
   const [fillOpacity, setFillOpacity] = useState<number>(settings.fillOpacity);
 
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [geometryOpen, setGeometryOpen] = useState(false);
   const [polygonSides, setPolygonSides] = useState(5);
   const [magneticSnap, setMagneticSnap] = useState(settings.magneticSnap);
@@ -307,6 +308,10 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
   );
   const skipPostProcessRef = useRef(false);
   const tempHandPrevToolRef = useRef<PrimaryToolId | null>(null);
+  const touchStrokeBeforeRef = useRef<{
+    els: readonly ExcalidrawElement[];
+    atMs: number;
+  } | null>(null);
 
   const [textEditorState, setTextEditorState] = useState<{
     editingElementId: string | null;
@@ -388,9 +393,15 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         (status) => {
           setSaveStatus(status);
         },
-        1200
+        800,
+        (err) => {
+          showToast(
+            `Save failed: ${err instanceof Error ? err.message : String(err)}`,
+            3500
+          );
+        }
       ),
-    [onSaveDocument]
+    [onSaveDocument, showToast]
   );
 
   const pdfDeckManager = useMemo(
@@ -474,7 +485,8 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           const synced = syncPaperFrames(
             api.getSceneElements(),
             pageConfigRef.current,
-            api
+            api,
+            resolvedTheme.isDark
           );
           api.updateScene({
             elements: synced,
@@ -623,12 +635,19 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
     ]
   );
 
-  const closeAllPopovers = useCallback(() => {
-    setPenPopoverIndex(null);
-    setThemePopoverOpen(false);
-    setEraserPopoverOpen(false);
-    setFillPopoverOpen(false);
+  const activatePopover = useCallback((next: OpenPopoverKind) => {
+    setOpenPopover(next);
+    if (next !== "latex") {
+      setLatexEditorState(null);
+    }
+    if (next !== "text") {
+      setTextEditorState(null);
+    }
   }, []);
+
+  const closeAllPopovers = useCallback(() => {
+    activatePopover("none");
+  }, [activatePopover]);
 
   const handleSelectTool = useCallback(
     (tool: PrimaryToolId, isAlreadyActive: boolean) => {
@@ -651,11 +670,15 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           api.setActiveTool({ type: "selection" });
           showToast("Draw loop around elements to select");
           break;
+        case "hand":
+          api.setActiveTool({ type: "hand" });
+          break;
         case "pen": {
           const preset = penPresets[activePenIndex] ?? penPresets[0];
           if (preset) applyPenPresetToExcalidraw(preset);
           if (isAlreadyActive) {
             setPenPopoverIndex(activePenIndex);
+            activatePopover("pen");
           }
           break;
         }
@@ -679,13 +702,13 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           // Custom vector eraser handles pointer events on stage; keep Excalidraw idle
           api.setActiveTool({ type: "selection" });
           if (isAlreadyActive) {
-            setEraserPopoverOpen(true);
+            activatePopover("eraser");
           }
           break;
         case "fill":
           api.setActiveTool({ type: "selection" });
           if (isAlreadyActive) {
-            setFillPopoverOpen(true);
+            activatePopover("fill");
           } else {
             showToast("Tap inside a closed shape to fill");
           }
@@ -731,9 +754,6 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           api.setActiveTool({ type: "selection" });
           showToast("Hover overhanging segment & click to trim");
           break;
-        case "hand":
-          api.setActiveTool({ type: "hand" });
-          break;
         default:
           showToast(`Selected: ${tool}`);
           break;
@@ -772,6 +792,9 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
       }
       if (alreadyActive) {
         setPenPopoverIndex(idx);
+        activatePopover("pen");
+      } else {
+        activatePopover("none");
       }
       void onUpdateSettings({ activePenIndex: idx });
     },
@@ -942,6 +965,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
     const cleanupInput = attachInputRouter(stageEl, {
       getApi: () => apiRef.current,
       isStylusOnly: () => stylusOnlyRef.current,
+      touchPansInStylusOnly: () => settingsRef.current.touchPansInStylusOnly,
       allowTwoFingerInStylusOnly: () => settingsRef.current.allowTwoFingerPanInStylusOnly,
       onUndo: handleUndo,
       onRedo: handleRedo,
@@ -953,6 +977,20 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           handleSelectTool("eraser", false);
           showToast("Barrel toggle: Eraser");
         }
+      },
+      onCancelAccidentalTouchDot: (firstTouchAt) => {
+        const api = apiRef.current;
+        const snap = touchStrokeBeforeRef.current;
+        if (api && snap && performance.now() - firstTouchAt < 300) {
+          skipPostProcessRef.current = true;
+          api.updateScene({
+            elements: snap.els,
+            appState: { newElement: null },
+            captureUpdate: CaptureUpdateAction.NEVER,
+          });
+          skipPostProcessRef.current = false;
+        }
+        touchStrokeBeforeRef.current = null;
       },
       onWheelAdjust: (e) => {
         const fn = (stageEl as unknown as { __enWheelShortcut?: (ev: WheelEvent) => boolean })
@@ -1059,7 +1097,12 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
     const nextConfig = { ...pageConfig, pageCount: newIndex + 1 };
     setPageConfig(nextConfig);
 
-    let nextElements = syncPaperFrames(api.getSceneElements(), nextConfig, api);
+    let nextElements = syncPaperFrames(
+      api.getSceneElements(),
+      nextConfig,
+      api,
+      resolvedTheme.isDark
+    );
 
     // If a single-page PDF or image template is configured, attach it to the new page frame
     if (nextConfig.templateAssetPath) {
@@ -1325,7 +1368,12 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
       setPageSettingsOpen(false);
 
       if (api) {
-        let nextEls = syncPaperFrames(api.getSceneElements(), payload.pageConfig, api);
+        let nextEls = syncPaperFrames(
+          api.getSceneElements(),
+          payload.pageConfig,
+          api,
+          resolvedTheme.isDark
+        );
         if (payload.pageConfig.mode === "page" && payload.pageConfig.templateAssetPath) {
           const tplPath = payload.pageConfig.templateAssetPath;
           const isPdf = tplPath.toLowerCase().endsWith(".pdf");
@@ -1450,14 +1498,14 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         });
         await pdfDeckManager.ensureVisibleWindowHydrated(0, allEls, api);
         sceneStore.markDirty();
-        setDrawerOpen(false);
+        activatePopover("none");
         setTimeout(() => handleJumpToPage(0), 40);
         showToast(`Imported ${doc.numPages}-page PDF`);
       } catch (err) {
         showToast(`PDF import failed: ${err instanceof Error ? err.message : String(err)}`);
       }
     },
-    [assetManager, docMeta.title, file?.path, handleJumpToPage, pdfDeckManager, sceneStore, showToast]
+    [activatePopover, assetManager, docMeta.title, file?.path, handleJumpToPage, pdfDeckManager, sceneStore, showToast]
   );
 
   const handleExportPdf = useCallback(async () => {
@@ -1568,13 +1616,32 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
 
   const handleStagePointerDownCapture = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      closeAllPopovers();
+      if (openPopoverRef.current !== "none") {
+        activatePopover("none");
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (e.button !== 0 && e.pointerType === "mouse") return;
       if (stylusOnly && e.pointerType === "touch") return;
 
       const pt = getScenePointFromPointer(e.clientX, e.clientY);
       const api = apiRef.current;
       if (!pt || !api) return;
+
+      if (
+        !stylusOnly &&
+        e.pointerType === "touch" &&
+        e.isPrimary &&
+        (activeTool === "pen" || activeTool === "highlighter")
+      ) {
+        touchStrokeBeforeRef.current = {
+          els: [...api.getSceneElements()],
+          atMs: performance.now(),
+        };
+      } else {
+        touchStrokeBeforeRef.current = null;
+      }
 
       // 1. Virtual Ruler hit-test (takes priority when active)
       if (rulerState.active) {
@@ -1951,6 +2018,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           initialColor: resolvedTheme.uiText,
           initialFontSize: 26,
         });
+        activatePopover("latex");
         return;
       }
 
@@ -1966,6 +2034,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           initialFontFamily: FONT_FAMILY.Nunito as FontFamilyValues,
           initialColor: resolvedTheme.uiText,
         });
+        activatePopover("text");
         return;
       }
 
@@ -2549,6 +2618,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         initialFontFamily: txt.fontFamily,
         initialColor: txt.strokeColor,
       });
+      activatePopover("text");
       return;
     }
 
@@ -2571,6 +2641,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         initialColor: custom.color,
         initialFontSize: custom.fontSize,
       });
+      activatePopover("latex");
       return;
     }
 
@@ -2635,12 +2706,12 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           captureUpdate: CaptureUpdateAction.IMMEDIATELY,
         });
       }
-      setTextEditorState(null);
+      activatePopover("none");
       setActiveTool("select");
       api.setActiveTool({ type: "selection" });
       sceneStore.markDirty();
     },
-    [sceneStore, textEditorState]
+    [activatePopover, sceneStore, textEditorState]
   );
 
   const handleCommitLatex = useCallback(
@@ -2713,7 +2784,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
             captureUpdate: CaptureUpdateAction.IMMEDIATELY,
           });
         }
-        setLatexEditorState(null);
+        activatePopover("none");
         setActiveTool("select");
         api.setActiveTool({ type: "selection" });
         sceneStore.markDirty();
@@ -2721,7 +2792,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         showToast(`LaTeX error: ${err instanceof Error ? err.message : String(err)}`);
       }
     },
-    [assetLoader, latexEditorState, sceneStore, showToast]
+    [activatePopover, assetLoader, latexEditorState, sceneStore, showToast]
   );
 
   const handleCommitGraph = useCallback(
@@ -3002,8 +3073,10 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         <PrimaryToolbar
           activeTool={activeTool}
           onSelectTool={handleSelectTool}
-          drawerOpen={drawerOpen}
-          onToggleDrawer={() => setDrawerOpen((v) => !v)}
+          drawerOpen={openPopover === "file-drawer"}
+          onToggleDrawer={() =>
+            activatePopover(openPopover === "file-drawer" ? "none" : "file-drawer")
+          }
           pageConfig={pageConfig}
           onOpenPageSettings={() => {
             closeAllPopovers();
@@ -3018,15 +3091,14 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           onSelectPenPreset={handleSelectPenPreset}
           geometryOpen={geometryOpen}
           onToggleGeometry={() => setGeometryOpen((v) => !v)}
-          onOpenGraphModal={() =>
-            setGraphModalState({ editingElementId: null, initialData: null })
-          }
-          onInsertImage={handleTriggerInsertImage}
-          onToggleThemePopover={() => {
-            const next = !themePopoverOpen;
+          onOpenGraphModal={() => {
             closeAllPopovers();
-            setThemePopoverOpen(next);
+            setGraphModalState({ editingElementId: null, initialData: null });
           }}
+          onInsertImage={handleTriggerInsertImage}
+          onToggleThemePopover={() =>
+            activatePopover(openPopover === "theme" ? "none" : "theme")
+          }
           pressureEnabled={pressureEnabled}
           onTogglePressure={() => {
             const next = !pressureEnabled;
@@ -3045,26 +3117,26 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
             void onUpdateSettings({ stylusOnly: next });
             showToast(
               next
-                ? "Stylus Only mode enabled (touch ignored)"
+                ? settings.touchPansInStylusOnly
+                  ? "Stylus Only enabled (1-finger touch pans)"
+                  : "Stylus Only mode enabled (touch ignored)"
                 : "Touch & Stylus input enabled"
             );
           }}
           onExportPdf={() => void handleExportPdf()}
           themeSwatchColor={resolvedTheme.swatch}
-          saveStatus={saveStatus}
-          saveStatusLabel={saveStatusLabel}
         />
 
-        {penPopoverIndex !== null && penPresets[penPopoverIndex] && (
+        {openPopover === "pen" && penPresets[penPopoverIndex] && (
           <PenPopover
             preset={penPresets[penPopoverIndex]}
             presetIndex={penPopoverIndex}
             onChange={(updated) => handleUpdatePenPreset(penPopoverIndex, updated)}
-            onClose={() => setPenPopoverIndex(null)}
+            onClose={() => activatePopover("none")}
           />
         )}
 
-        {eraserPopoverOpen && (
+        {openPopover === "eraser" && (
           <EraserPopover
             mode={eraserMode}
             radius={eraserRadius}
@@ -3076,11 +3148,11 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
               setEraserRadius(r);
               void onUpdateSettings({ eraserRadius: r });
             }}
-            onClose={() => setEraserPopoverOpen(false)}
+            onClose={() => activatePopover("none")}
           />
         )}
 
-        {fillPopoverOpen && (
+        {openPopover === "fill" && (
           <FillPopover
             color={fillColor}
             opacity={fillOpacity}
@@ -3092,15 +3164,15 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
               setFillOpacity(o);
               void onUpdateSettings({ fillOpacity: o });
             }}
-            onClose={() => setFillPopoverOpen(false)}
+            onClose={() => activatePopover("none")}
           />
         )}
 
-        {themePopoverOpen && (
+        {openPopover === "theme" && (
           <ThemePopover
             currentTheme={themeId}
             onSelectTheme={handleSelectTheme}
-            onClose={() => setThemePopoverOpen(false)}
+            onClose={() => activatePopover("none")}
           />
         )}
 
@@ -3185,7 +3257,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
       <div className="en-workspace-body">
         <FileDrawer
           app={obsidianApp}
-          open={drawerOpen}
+          open={openPopover === "file-drawer"}
           currentFilePath={file?.path ?? null}
           pinnedFolder={settings.pinnedFolder}
           onPinFolder={(folderPath) => {
@@ -3193,19 +3265,19 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
             showToast(folderPath ? `Pinned: ${folderPath}` : "Folder unpinned");
           }}
           onCreateNewNote={(folderPath) => {
-            setDrawerOpen(false);
+            activatePopover("none");
             onCreateNewNote(folderPath);
           }}
           onOpenNote={(targetFile) => {
-            setDrawerOpen(false);
+            activatePopover("none");
             onOpenNoteFile(targetFile);
           }}
           onImportExcalidraw={(targetFile) => {
-            setDrawerOpen(false);
+            activatePopover("none");
             onImportExcalidraw(targetFile);
           }}
           onOpenPdf={() => pdfInputRef.current?.click()}
-          onClose={() => setDrawerOpen(false)}
+          onClose={() => activatePopover("none")}
         />
 
         <div
@@ -3270,6 +3342,22 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
             height={stageSize.height}
           />
 
+          <CanvasScrollbars
+            elements={sceneElements}
+            pageConfig={pageConfig}
+            viewport={viewport}
+            stageWidth={stageSize.width}
+            stageHeight={stageSize.height}
+            onScrollTo={(nextX, nextY) => {
+              const api = apiRef.current;
+              if (!api) return;
+              api.updateScene({
+                appState: { scrollX: nextX, scrollY: nextY },
+                captureUpdate: CaptureUpdateAction.NEVER,
+              });
+            }}
+          />
+
           <SelectionBar
             selectedElements={selectedElements}
             boundsViewport={selectionBoundsViewport}
@@ -3298,7 +3386,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         </div>
       </div>
 
-      {textEditorState && (
+      {openPopover === "text" && textEditorState && (
         <TextEditorPopover
           initialText={textEditorState.initialText}
           initialFontSize={textEditorState.initialFontSize}
@@ -3307,11 +3395,11 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           screenX={textEditorState.screenX}
           screenY={textEditorState.screenY}
           onCommit={handleCommitText}
-          onCancel={() => setTextEditorState(null)}
+          onCancel={() => activatePopover("none")}
         />
       )}
 
-      {latexEditorState && (
+      {openPopover === "latex" && latexEditorState && (
         <LatexPopover
           initialTex={latexEditorState.initialTex}
           initialColor={latexEditorState.initialColor}
@@ -3319,13 +3407,14 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           screenX={latexEditorState.screenX}
           screenY={latexEditorState.screenY}
           onConfirm={(p) => void handleCommitLatex(p)}
-          onCancel={() => setLatexEditorState(null)}
+          onCancel={() => activatePopover("none")}
         />
       )}
 
       {graphModalState && (
         <GraphModal
           initialData={graphModalState.initialData}
+          defaultStyle={resolvedTheme.isDark ? "dark" : "light"}
           onConfirm={handleCommitGraph}
           onCancel={() => setGraphModalState(null)}
         />
@@ -3361,6 +3450,10 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         onFitToContent={handleFitToContent}
         onFitToPage={() => handleJumpToPage(currentPage)}
         isPageMode={pageConfig.mode === "page"}
+        menuOpen={openPopover === "zoom-menu"}
+        onToggleMenu={(nextOpen) => activatePopover(nextOpen ? "zoom-menu" : "none")}
+        saveStatus={saveStatus}
+        saveStatusLabel={saveStatusLabel}
       />
 
       {toastMsg && <div className="en-toast-pill">{toastMsg}</div>}

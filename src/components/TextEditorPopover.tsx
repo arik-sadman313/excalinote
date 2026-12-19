@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { FONT_FAMILY } from "@excalidraw/excalidraw";
 import type { FontFamilyValues } from "@excalidraw/excalidraw/element/types";
+import { clampPopoverPosition } from "../core/popoverState";
 
 export interface TextFontOption {
   id: "sans" | "serif" | "mono" | "handwriting";
@@ -104,16 +106,38 @@ export const TextEditorPopover: React.FC<TextEditorPopoverProps> = ({
     });
   };
 
+  const vw =
+    typeof window !== "undefined"
+      ? window.visualViewport?.width ?? window.innerWidth
+      : 1024;
+  const vh =
+    typeof window !== "undefined"
+      ? window.visualViewport?.height ?? window.innerHeight
+      : 768;
+  const pos = clampPopoverPosition(screenX, screenY, 320, 270, vw, vh, 54, 16);
+
   return (
     <div
       className="en-popover en-text-editor-popover"
       style={{
-        left: `${Math.max(12, Math.min(screenX, window.innerWidth - 320))}px`,
-        top: `${Math.max(56, Math.min(screenY, window.innerHeight - 260))}px`,
+        left: `${pos.left}px`,
+        top: `${pos.top}px`,
+        maxHeight: `${pos.maxHeight}px`,
       }}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
+      <div className="en-popover-header">
+        <span>Text Note</span>
+        <button
+          type="button"
+          className="en-icon-btn en-popover-close"
+          onClick={onCancel}
+          aria-label="Close"
+        >
+          <X size={15} />
+        </button>
+      </div>
       <div className="en-text-editor-bar">
         <div className="en-segmented en-text-fonts">
           {TEXT_FONT_OPTIONS.map((opt) => (
@@ -147,20 +171,26 @@ export const TextEditorPopover: React.FC<TextEditorPopoverProps> = ({
             <button
               key={c}
               type="button"
-              className={`en-color-dot en-dot-sm ${
+              className={`en-swatch ${
                 color.toLowerCase() === c.toLowerCase() ? "is-active" : ""
               }`}
               style={{ backgroundColor: c }}
               onClick={() => setColor(c)}
+              aria-label={`Color ${c}`}
             />
           ))}
-          <input
-            type="color"
-            className="en-mini-color"
-            value={color}
-            onChange={(e) => setColor(e.target.value)}
+          <label
+            className="en-color-picker"
+            style={{ backgroundColor: color }}
             title="Custom color"
-          />
+          >
+            <input
+              type="color"
+              value={color}
+              onChange={(e) => setColor(e.target.value)}
+              aria-label="Pick custom text color"
+            />
+          </label>
         </div>
       </div>
 

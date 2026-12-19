@@ -14,19 +14,18 @@ export interface SceneSnapshot {
 }
 
 /**
- * Deterministic fingerprint covering scene content (`elements` versions/deletions + `files` keys).
- * Deliberately excludes transient UI `appState` fields (zoom/scroll/selection/tool) so
- * initial mount hydration and panning never falsely mark an untouched note "Unsaved".
+ * Deterministic fingerprint covering live (non-deleted) scene content
+ * (`elements` versions + `files` keys). Filtering out `isDeleted` ensures
+ * `api.getSceneElements()` in `flush()` and Excalidraw's `onChange(elements)`
+ * always produce identical fingerprints, preventing stuck "Unsaved" states.
  */
 export function computeSceneContentFingerprint(
   elements: readonly ExcalidrawElement[],
   files: BinaryFiles | Record<string, unknown>
 ): string {
   const elPart = elements
-    .map(
-      (e) =>
-        `${e.id}:${e.version ?? 0}:${e.versionNonce ?? 0}:${e.isDeleted ? 1 : 0}`
-    )
+    .filter((e) => !e.isDeleted)
+    .map((e) => `${e.id}:${e.version ?? 0}:${e.versionNonce ?? 0}`)
     .join("|");
   const filePart = Object.keys(files || {})
     .sort()
@@ -40,6 +39,7 @@ export class SceneStore {
   private saveTimer: number | null = null;
   private onSaveCallback: (snapshot: SceneSnapshot) => Promise<void>;
   private onStatusChange: (status: SaveStatus) => void;
+  private onSaveError?: (error: unknown) => void;
   private debounceMs: number;
   private isSaving = false;
   private pendingAfterSave = false;
@@ -49,11 +49,13 @@ export class SceneStore {
   constructor(
     onSave: (snapshot: SceneSnapshot) => Promise<void>,
     onStatusChange: (status: SaveStatus) => void,
-    debounceMs = 1200
+    debounceMs = 800,
+    onSaveError?: (error: unknown) => void
   ) {
     this.onSaveCallback = onSave;
     this.onStatusChange = onStatusChange;
     this.debounceMs = debounceMs;
+    this.onSaveError = onSaveError;
   }
 
   attachAPI(api: ExcalidrawImperativeAPI): void {
@@ -78,9 +80,8 @@ export class SceneStore {
   ): void {
     if (this.disposed) return;
     this.cleanFingerprint = computeSceneContentFingerprint(elements, files);
-    if (!this.dirty) {
-      this.onStatusChange("saved");
-    }
+    this.dirty = false;
+    this.onStatusChange("saved");
   }
 
   /**
@@ -99,6 +100,10 @@ export class SceneStore {
       return false;
     }
     if (fp === this.cleanFingerprint && !this.dirty) {
+      return false;
+    }
+    if (fp === this.cleanFingerprint && this.dirty) {
+      // Metadata/settings might still need flush; don't disturb existing timer unnecessarily
       return false;
     }
     this.markDirty();
@@ -146,8 +151,10 @@ export class SceneStore {
       if (!this.disposed) {
         this.onStatusChange(this.dirty ? "dirty" : "saved");
       }
-    } catch {
+    } catch (err) {
       this.dirty = true;
+      console.error("[ExcaliNote] Save failed:", err);
+      this.onSaveError?.(err);
       if (!this.disposed) {
         this.onStatusChange("error");
       }

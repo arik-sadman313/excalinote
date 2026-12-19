@@ -134,10 +134,12 @@ export class ExcaliNoteView extends TextFileView {
   }
 
   getDisplayText(): string {
-    if (this.currentDoc?.metadata.title) {
-      return this.currentDoc.metadata.title;
+    const metaTitle = this.currentDoc?.metadata.title?.trim();
+    if (metaTitle) {
+      return metaTitle;
     }
-    return this.file?.basename.replace(/\.excalinote$/i, "") ?? "ExcaliNote";
+    const cleanBase = this.file?.basename.replace(/\.excalinote$/i, "").trim();
+    return cleanBase || "ExcaliNote";
   }
 
   getIcon(): string {
@@ -150,6 +152,10 @@ export class ExcaliNoteView extends TextFileView {
       return { ...base, file: this.file.path };
     }
     return base;
+  }
+
+  private refreshLeafHeader(): void {
+    (this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.();
   }
 
   async setState(state: unknown, result: ViewStateResult): Promise<void> {
@@ -172,10 +178,32 @@ export class ExcaliNoteView extends TextFileView {
           const fresh = await this.app.vault.read(target);
           this.data = fresh;
           await this.renderFromRawData(fresh);
+          this.refreshLeafHeader();
         } catch (err) {
           this.renderDiagnosticErrorUI(err, this.data ?? "");
         }
+      } else {
+        this.app.workspace.onLayoutReady(() => {
+          if (this.isLoaded) return;
+          const delayedTarget = this.app.vault.getAbstractFileByPath(filePath);
+          if (delayedTarget instanceof TFile) {
+            this.file = delayedTarget;
+            void this.app.vault.read(delayedTarget).then(async (fresh) => {
+              this.data = fresh;
+              await this.renderFromRawData(fresh);
+              this.refreshLeafHeader();
+            });
+          } else {
+            this.renderMissingFileUI(filePath);
+          }
+        });
       }
+    } else if (!this.isLoaded && !this.file && !filePath) {
+      this.app.workspace.onLayoutReady(() => {
+        if (!this.isLoaded && !this.file) {
+          this.renderMissingFileUI(null);
+        }
+      });
     }
   }
 
@@ -209,6 +237,7 @@ export class ExcaliNoteView extends TextFileView {
   async onLoadFile(file: TFile): Promise<void> {
     try {
       await super.onLoadFile(file);
+      this.refreshLeafHeader();
     } catch (err) {
       this.renderDiagnosticErrorUI(err, this.data ?? "");
     }
@@ -299,6 +328,7 @@ export class ExcaliNoteView extends TextFileView {
 
     this.currentDoc = doc;
     this.isLoaded = true;
+    this.refreshLeafHeader();
 
     try {
       const binaryFiles = await this.plugin.assetManager.hydrateBinaryFiles(doc.files);
@@ -417,6 +447,38 @@ export class ExcaliNoteView extends TextFileView {
     const serialized = serializeExcaliNote(updatedDoc);
     this.data = serialized;
     await this.app.vault.modify(this.file, serialized);
+  }
+
+  private renderMissingFileUI(missingPath: string | null): void {
+    this.unmountReact();
+    this.contentEl.empty();
+    this.isLoaded = false;
+
+    const root = this.contentEl.createDiv({ cls: "excalinote-root en-recovery-screen" });
+    const card = root.createDiv({ cls: "en-recovery-card" });
+    card.createEl("h2", { text: "ExcaliNote" });
+    card.createEl("p", {
+      text: missingPath
+        ? `The note "${missingPath}" could not be found (it may have been moved or deleted).`
+        : "No ExcaliNote file is currently loaded in this tab.",
+    });
+
+    const btnRow = card.createDiv({ cls: "en-recovery-actions" });
+    const newBtn = btnRow.createEl("button", {
+      cls: "en-btn en-btn-primary",
+      text: "Create New Note",
+    });
+    newBtn.addEventListener("click", () => {
+      void this.plugin.createNewNote();
+    });
+
+    const closeBtn = btnRow.createEl("button", {
+      cls: "en-btn en-btn-ghost",
+      text: "Close Tab",
+    });
+    closeBtn.addEventListener("click", () => {
+      this.leaf.detach();
+    });
   }
 
   private renderDiagnosticErrorUI(err: unknown, rawContent: string): void {

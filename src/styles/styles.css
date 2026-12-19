@@ -115,12 +115,18 @@
 .excalinote-root .en-toolbar-scroll {
   display: flex;
   align-items: center;
+  justify-content: flex-start !important;
   flex-wrap: nowrap;
   gap: 4px;
   width: 100%;
+  padding-inline: 8px;
+  scroll-padding-inline: 12px;
+  box-sizing: border-box;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
 }
 
 .excalinote-root .en-toolbar-scroll::-webkit-scrollbar {
@@ -210,6 +216,19 @@
   font-size: 13px;
 }
 
+.excalinote-root .en-toolbar-dock button.en-icon-btn.en-popover-close,
+.excalinote-root button.en-icon-btn.en-popover-close {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 7px;
+  color: var(--en-ui-muted, #94a3b8) !important;
+}
+
+.excalinote-root button.en-icon-btn.en-popover-close:hover {
+  color: var(--en-ui-text, #f1f5f9) !important;
+  background: var(--en-ui-surface, #1e293b) !important;
+}
+
 /* Explicit SVG protection against Obsidian desktop/mobile button & SVG resets */
 .excalinote-root button.en-icon-btn svg,
 .excalinote-root button.en-zoom-btn svg,
@@ -239,6 +258,13 @@
   height: 14px !important;
   min-width: 14px;
   min-height: 14px;
+}
+
+.excalinote-root button.en-icon-btn.en-popover-close svg {
+  width: 15px !important;
+  height: 15px !important;
+  min-width: 15px;
+  min-height: 15px;
 }
 
 .excalinote-root .en-theme-dot-badge {
@@ -373,16 +399,22 @@
   position: absolute;
   top: calc(100% + 6px);
   z-index: 60;
-  min-width: 230px;
-  max-width: 320px;
-  padding: 10px 12px;
-  border-radius: 10px;
+  min-width: 240px;
+  max-width: min(340px, calc(100vw - 24px));
+  max-height: calc(100dvh - 110px);
+  padding: 11px 12px;
+  box-sizing: border-box;
+  border-radius: 11px;
   background: var(--en-ui-bg, rgba(15, 23, 42, 0.96));
   border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.24));
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
   color: var(--en-ui-text, #f1f5f9);
   font-size: 12px;
   backdrop-filter: blur(12px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 .excalinote-root.en-dock-bottom .en-popover {
@@ -391,7 +423,7 @@
 }
 
 .excalinote-root .en-pen-popover {
-  left: 160px;
+  left: min(160px, calc(100vw - 290px));
 }
 
 .excalinote-root .en-theme-popover {
@@ -433,35 +465,150 @@
   font-variant-numeric: tabular-nums;
 }
 
-.excalinote-root .en-field input[type="range"] {
+.excalinote-root input[type="range"] {
   width: 100%;
+  height: 4px;
+  margin: 7px 0;
+  border-radius: 9999px;
+  border: none;
+  background: var(--en-ui-surface, #334155);
   accent-color: var(--en-accent, #3b82f6);
-}
-
-.excalinote-root .en-swatch-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.excalinote-root .en-color-dot {
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border-radius: 50%;
-  border: 2px solid transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  outline: none;
+  touch-action: pan-x;
   cursor: pointer;
 }
 
-.excalinote-root .en-color-dot.en-dot-sm {
-  width: 16px;
-  height: 16px;
+.excalinote-root input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(148, 163, 184, 0.28);
 }
 
+.excalinote-root input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  margin-top: -6.5px;
+  border-radius: 9999px;
+  background: var(--en-accent, #3b82f6);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.excalinote-root input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(148, 163, 184, 0.28);
+}
+
+.excalinote-root input[type="range"]::-moz-range-thumb {
+  width: 17px;
+  height: 17px;
+  border-radius: 9999px;
+  background: var(--en-accent, #3b82f6);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.excalinote-root .en-swatch-grid,
+.excalinote-root .en-swatch-inline {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.excalinote-root .en-swatch,
+.excalinote-root button.en-swatch,
+.excalinote-root .en-color-dot {
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  min-height: 24px !important;
+  max-width: 24px !important;
+  max-height: 24px !important;
+  flex: 0 0 24px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 9999px !important;
+  box-sizing: border-box !important;
+  box-shadow: none !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+}
+
+.excalinote-root.en-light .en-swatch,
+.excalinote-root.en-light button.en-swatch {
+  border-color: rgba(15, 23, 42, 0.22);
+}
+
+.excalinote-root .en-swatch.is-active,
 .excalinote-root .en-color-dot.is-active {
-  border-color: var(--en-accent, #3b82f6);
-  transform: scale(1.1);
+  border-color: var(--en-accent, #3b82f6) !important;
+  box-shadow: 0 0 0 2px var(--en-ui-bg, #0f172a) !important;
+  transform: scale(1.08);
+}
+
+.excalinote-root .en-color-picker {
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  min-height: 24px !important;
+  max-width: 24px !important;
+  max-height: 24px !important;
+  flex: 0 0 24px !important;
+  border-radius: 9999px !important;
+  position: relative;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  background: conic-gradient(#f43f5e, #f97316, #facc15, #22c55e, #38bdf8, #a855f7, #f43f5e) !important;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.excalinote-root.en-light .en-color-picker {
+  border-color: rgba(15, 23, 42, 0.55);
+}
+
+.excalinote-root .en-color-picker input[type="color"] {
+  position: absolute !important;
+  inset: -4px !important;
+  width: calc(100% + 8px) !important;
+  height: calc(100% + 8px) !important;
+  opacity: 0 !important;
+  cursor: pointer;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+}
+
+.excalinote-root input.en-hex-input {
+  width: 78px !important;
+  min-width: 0 !important;
+  height: 26px !important;
+  padding: 0 7px !important;
+  margin: 0 !important;
+  border-radius: 6px;
+  border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.26));
+  background: var(--en-ui-surface, #1e293b) !important;
+  color: var(--en-ui-text, #f1f5f9) !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  box-sizing: border-box;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .excalinote-root .en-color-picker-wrap {
@@ -492,25 +639,33 @@
   border-radius: 7px;
 }
 
+.excalinote-root .en-popover button.en-seg-btn,
+.excalinote-root .en-modal button.en-seg-btn,
 .excalinote-root button.en-seg-btn {
   flex: 1;
-  min-width: 0;
-  min-height: 0;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: 26px !important;
   border: none;
   border-radius: 5px;
-  padding: 4px 6px;
+  padding: 0 6px !important;
+  margin: 0 !important;
   font-size: 11px;
-  background: transparent;
-  color: var(--en-ui-muted, #94a3b8);
-  box-shadow: none;
-  -webkit-appearance: none;
-  appearance: none;
+  font-weight: 500;
+  background: transparent !important;
+  color: var(--en-ui-muted, #94a3b8) !important;
+  box-shadow: none !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
   cursor: pointer;
+  white-space: nowrap;
 }
 
-.excalinote-root .en-seg-btn.is-active {
-  background: var(--en-accent, #3b82f6);
-  color: var(--en-accent-text, #ffffff);
+.excalinote-root .en-popover button.en-seg-btn.is-active,
+.excalinote-root .en-modal button.en-seg-btn.is-active,
+.excalinote-root button.en-seg-btn.is-active {
+  background: var(--en-accent, #3b82f6) !important;
+  color: var(--en-accent-text, #ffffff) !important;
   font-weight: 600;
 }
 
@@ -603,20 +758,6 @@
   font-size: 12px;
 }
 
-.excalinote-root .en-swatch-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.excalinote-root .en-mini-color {
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  background: transparent;
-}
-
 .excalinote-root .en-text-input {
   width: 100%;
   box-sizing: border-box;
@@ -630,43 +771,75 @@
   -webkit-user-select: text;
 }
 
+.excalinote-root .en-text-input::placeholder {
+  color: rgba(203, 213, 225, 0.72);
+  opacity: 1;
+}
+
+.excalinote-root.en-light .en-text-input::placeholder {
+  color: rgba(71, 85, 105, 0.72);
+}
+
 .excalinote-root .en-popover-actions {
   display: flex;
   justify-content: flex-end;
   gap: 6px;
 }
 
+.excalinote-root .en-popover button.en-btn,
+.excalinote-root .en-modal button.en-btn,
+.excalinote-root .en-file-drawer button.en-btn,
+.excalinote-root .en-toolbar-dock button.en-btn,
 .excalinote-root button.en-btn {
-  min-width: 0;
-  min-height: 0;
-  padding: 5px 12px;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: 30px !important;
+  padding: 0 12px !important;
+  margin: 0 !important;
   border-radius: 7px;
   border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.24));
-  box-shadow: none;
-  -webkit-appearance: none;
-  appearance: none;
+  box-shadow: none !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.excalinote-root .en-btn-ghost {
-  background: transparent;
-  color: var(--en-ui-text, #f1f5f9);
+.excalinote-root .en-popover button.en-btn-ghost,
+.excalinote-root .en-modal button.en-btn-ghost,
+.excalinote-root .en-file-drawer button.en-btn-ghost,
+.excalinote-root button.en-btn-ghost {
+  background: transparent !important;
+  color: var(--en-ui-text, #f1f5f9) !important;
 }
 
-.excalinote-root .en-btn-primary {
-  background: var(--en-accent, #3b82f6);
-  border-color: var(--en-accent, #3b82f6);
-  color: var(--en-accent-text, #ffffff);
+.excalinote-root .en-popover button.en-btn-primary,
+.excalinote-root .en-modal button.en-btn-primary,
+.excalinote-root .en-file-drawer button.en-btn-primary,
+.excalinote-root button.en-btn-primary {
+  background: var(--en-accent, #3b82f6) !important;
+  border-color: var(--en-accent, #3b82f6) !important;
+  color: var(--en-accent-text, #ffffff) !important;
 }
 
-/* Bottom-right Zoom Control */
+/* Bottom-right Zoom & Save Controls */
 .excalinote-root .en-zoom-wrap {
   position: absolute;
   right: 14px;
   bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   z-index: 45;
+}
+
+.excalinote-root .en-bottom-right-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .excalinote-root.en-dock-bottom .en-zoom-wrap {
@@ -1145,6 +1318,7 @@
 .excalinote-root .en-latex-popover {
   position: fixed;
   width: min(370px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
   z-index: 80;
 }
 
@@ -1165,18 +1339,32 @@
   margin-bottom: 8px;
 }
 
-.excalinote-root .en-chip-btn {
-  padding: 2px 7px;
+.excalinote-root .en-popover button.en-chip-btn,
+.excalinote-root .en-modal button.en-chip-btn,
+.excalinote-root button.en-chip-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: 24px !important;
+  padding: 0 8px !important;
+  margin: 0 !important;
   border-radius: 6px;
   border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.24));
-  background: var(--en-ui-surface, #1e293b);
-  color: var(--en-ui-text, #f1f5f9);
+  background: var(--en-ui-surface, #1e293b) !important;
+  color: var(--en-ui-text, #f1f5f9) !important;
+  box-shadow: none !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
   font-size: 11px;
+  font-weight: 500;
   cursor: pointer;
 }
 
-.excalinote-root .en-chip-btn:hover {
-  border-color: var(--en-accent, #3b82f6);
+.excalinote-root .en-popover button.en-chip-btn:hover,
+.excalinote-root .en-modal button.en-chip-btn:hover {
+  border-color: var(--en-accent, #3b82f6) !important;
 }
 
 .excalinote-root .en-latex-input,
@@ -1201,8 +1389,12 @@
 }
 
 .excalinote-root .en-latex-placeholder {
-  font-size: 11px;
-  color: var(--en-ui-muted, #94a3b8);
+  font-size: 11.5px;
+  color: rgba(203, 213, 225, 0.78);
+}
+
+.excalinote-root.en-light .en-latex-placeholder {
+  color: rgba(71, 85, 105, 0.78);
 }
 
 .excalinote-root .en-inline-error {
@@ -1490,21 +1682,84 @@
   background: var(--en-ui-bg, rgba(15, 23, 42, 0.94));
   border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.22));
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
-  max-width: calc(100vw - 170px);
+  max-width: calc(100vw - 180px);
   overflow-x: auto;
   scrollbar-width: none;
+  touch-action: pan-x;
 }
 
 .excalinote-root.en-dock-bottom .en-page-strip {
   bottom: calc(64px + env(safe-area-inset-bottom, 0px));
 }
 
+.excalinote-root button.en-page-badge-btn,
 .excalinote-root .en-page-badge {
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: 22px !important;
+  padding: 0 6px !important;
+  margin: 0 !important;
+  border: none;
+  border-radius: 999px;
+  background: transparent !important;
+  color: var(--en-ui-text, #f1f5f9) !important;
+  box-shadow: none !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
   font-size: 11px;
   font-weight: 600;
-  padding: 0 6px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+/* Custom Canvas Scrollbars */
+.excalinote-root .en-scrollbar {
+  position: absolute;
+  z-index: 28;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.excalinote-root .en-scrollbar-v {
+  top: 8px;
+  right: 4px;
+  width: 12px;
+}
+
+.excalinote-root .en-scrollbar-h {
+  left: 8px;
+  bottom: 4px;
+  height: 12px;
+}
+
+.excalinote-root .en-scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 9999px;
+  background: rgba(148, 163, 184, 0.34);
+  transition: background-color 0.12s ease;
+  cursor: grab;
+}
+
+.excalinote-root .en-scrollbar-v .en-scrollbar-thumb {
+  width: 6px;
+  left: 3px;
+}
+
+.excalinote-root .en-scrollbar-h .en-scrollbar-thumb {
+  height: 6px;
+  top: 3px;
+}
+
+.excalinote-root .en-scrollbar:hover .en-scrollbar-thumb,
+.excalinote-root .en-scrollbar.is-dragging .en-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.72);
+}
+
+.excalinote-root.en-light .en-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.32);
 }
 
 .excalinote-root .en-page-pills {

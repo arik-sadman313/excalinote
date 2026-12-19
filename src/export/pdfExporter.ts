@@ -188,14 +188,19 @@ export async function exportSceneToPdfBytes(params: {
     wPx: number,
     hPx: number
   ) => {
-    const pal = getPaperColors(paperTheme);
+    const bgHex = backgroundColor || "#ffffff";
+    const bgLum = (() => {
+      const c = parseHexToRgb(bgHex);
+      return c ? 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b : 1;
+    })();
+    const pal = getPaperColors(paperTheme, bgLum < 0.4);
     const bgCol = toPdfColor(pal.bg) ?? rgb(1, 1, 1);
     const wPt = wPx * PX_TO_PT;
     const hPt = hPx * PX_TO_PT;
     pdfPage.drawRectangle({ x: 0, y: 0, width: wPt, height: hPt, color: bgCol });
 
     const lineCol =
-      paperTheme === "dark" || paperTheme === "amoled"
+      bgLum < 0.4 || paperTheme === "dark" || paperTheme === "amoled"
         ? rgb(0.45, 0.52, 0.62)
         : rgb(0.55, 0.72, 0.92);
     const marginCol = rgb(0.92, 0.35, 0.42);

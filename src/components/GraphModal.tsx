@@ -19,6 +19,7 @@ const GRAPH_COLORS = [
 
 interface GraphModalProps {
   initialData: GraphCustomData | null;
+  defaultStyle?: GraphStyle;
   onConfirm: (data: GraphCustomData) => void;
   onCancel: () => void;
 }
@@ -27,6 +28,7 @@ const DEFAULT_DOMAIN = { xMin: -10, xMax: 10, yMin: -7, yMax: 7 };
 
 export const GraphModal: React.FC<GraphModalProps> = ({
   initialData,
+  defaultStyle = "dark",
   onConfirm,
   onCancel,
 }) => {
@@ -39,7 +41,7 @@ export const GraphModal: React.FC<GraphModalProps> = ({
   const [connectPoints, setConnectPoints] = useState(initialData?.connectPoints ?? true);
   const [thickness, setThickness] = useState(initialData?.thickness ?? 2);
   const [color, setColor] = useState(initialData?.color ?? "#38bdf8");
-  const [style, setStyle] = useState<GraphStyle>(initialData?.style ?? "dark");
+  const [style, setStyle] = useState<GraphStyle>(initialData?.style ?? defaultStyle);
   const [showGrid, setShowGrid] = useState(initialData?.showGrid ?? true);
   const [domain, setDomain] = useState(initialData?.domain ?? DEFAULT_DOMAIN);
 
@@ -174,8 +176,13 @@ export const GraphModal: React.FC<GraphModalProps> = ({
       <div className="en-modal en-graph-modal">
         <div className="en-modal-header">
           <span>Graph Plotter</span>
-          <button type="button" className="en-icon-btn en-xs" onClick={onCancel}>
-            <X size={16} />
+          <button
+            type="button"
+            className="en-icon-btn en-popover-close"
+            onClick={onCancel}
+            aria-label="Close"
+          >
+            <X size={15} />
           </button>
         </div>
 
@@ -247,19 +254,26 @@ export const GraphModal: React.FC<GraphModalProps> = ({
                     <button
                       key={c}
                       type="button"
-                      className={`en-color-dot en-dot-sm ${
+                      className={`en-swatch ${
                         color.toLowerCase() === c.toLowerCase() ? "is-active" : ""
                       }`}
                       style={{ backgroundColor: c }}
                       onClick={() => setColor(c)}
+                      aria-label={`Color ${c}`}
                     />
                   ))}
-                  <input
-                    type="color"
-                    className="en-mini-color"
-                    value={color}
-                    onChange={(e) => setColor(e.target.value)}
-                  />
+                  <label
+                    className="en-color-picker"
+                    style={{ backgroundColor: color }}
+                    title="Custom color"
+                  >
+                    <input
+                      type="color"
+                      value={color}
+                      onChange={(e) => setColor(e.target.value)}
+                      aria-label="Pick custom graph color"
+                    />
+                  </label>
                 </div>
               </div>
 

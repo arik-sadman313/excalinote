@@ -61,7 +61,10 @@ describe("0.1.2 UI Rendering, Theme Fidelity & Clean Hydration", () => {
     const primaryIconButtons = Array.from(
       primaryRoot.querySelectorAll("button.en-icon-btn")
     );
-    expect(primaryIconButtons.length).toBe(18);
+    expect(primaryIconButtons.length).toBe(19);
+    expect(
+      primaryRoot.querySelector('button[aria-label="Hand / Pan Tool"]')
+    ).not.toBeNull();
 
     for (const btn of primaryIconButtons) {
       const svg = btn.querySelector("svg");

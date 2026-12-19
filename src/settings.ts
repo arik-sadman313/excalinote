@@ -45,6 +45,7 @@ export interface ExcaliNoteSettings {
   pxPerCm: number;
   toolbarDock: "top" | "bottom";
   stylusOnly: boolean;
+  touchPansInStylusOnly: boolean;
   allowTwoFingerPanInStylusOnly: boolean;
   pressureSensitivity: boolean;
   strokeSmoothing: boolean;
@@ -101,6 +102,7 @@ export const DEFAULT_SETTINGS: ExcaliNoteSettings = {
   pxPerCm: 37.795,
   toolbarDock: "top",
   stylusOnly: false,
+  touchPansInStylusOnly: true,
   allowTwoFingerPanInStylusOnly: true,
   pressureSensitivity: true,
   strokeSmoothing: true,
@@ -218,6 +220,18 @@ export class ExcaliNoteSettingTab extends PluginSettingTab {
           this.plugin.settings.stylusOnly = val;
           await this.plugin.saveSettings();
         })
+      );
+
+    new Setting(containerEl)
+      .setName("Touch pans & scrolls in Stylus Only mode")
+      .setDesc("Allow single-finger drag to smoothly pan and scroll the canvas while Apple Pencil/Stylus draws.")
+      .addToggle((t) =>
+        t
+          .setValue(this.plugin.settings.touchPansInStylusOnly)
+          .onChange(async (val) => {
+            this.plugin.settings.touchPansInStylusOnly = val;
+            await this.plugin.saveSettings();
+          })
       );
 
     new Setting(containerEl)

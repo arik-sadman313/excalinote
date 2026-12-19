@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
+import type { SaveStatus } from "../core/sceneStore";
 
 interface ZoomControlProps {
   zoom: number;
@@ -10,6 +11,10 @@ interface ZoomControlProps {
   onFitToContent: () => void;
   onFitToPage?: () => void;
   isPageMode: boolean;
+  menuOpen?: boolean;
+  onToggleMenu?: (open: boolean) => void;
+  saveStatus?: SaveStatus;
+  saveStatusLabel?: string;
 }
 
 export const ZoomControl: React.FC<ZoomControlProps> = ({
@@ -21,8 +26,21 @@ export const ZoomControl: React.FC<ZoomControlProps> = ({
   onFitToContent,
   onFitToPage,
   isPageMode,
+  menuOpen: controlledMenuOpen,
+  onToggleMenu,
+  saveStatus = "saved",
+  saveStatusLabel = "Saved",
 }) => {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const menuOpen =
+    controlledMenuOpen !== undefined ? controlledMenuOpen : uncontrolledOpen;
+  const setMenuOpen = (next: boolean) => {
+    if (onToggleMenu) {
+      onToggleMenu(next);
+    } else {
+      setUncontrolledOpen(next);
+    }
+  };
   const pct = Math.round(zoom * 100);
 
   return (
@@ -67,45 +85,56 @@ export const ZoomControl: React.FC<ZoomControlProps> = ({
           ))}
         </div>
       )}
-      <div className="en-zoom-pill">
-        <button
-          type="button"
-          className="en-zoom-btn"
-          onClick={onZoomOut}
-          title="Zoom Out"
-          aria-label="Zoom Out"
-        >
-          <Minus size={14} strokeWidth={2.1} />
-        </button>
-        <span className="en-zoom-sep" />
-        <button
-          type="button"
-          className="en-zoom-pct"
-          onClick={() => setMenuOpen((v) => !v)}
-          title="Zoom Presets & Fit"
-        >
-          {pct}%
-        </button>
-        <span className="en-zoom-sep" />
-        <button
-          type="button"
-          className="en-zoom-btn"
-          onClick={onZoomIn}
-          title="Zoom In"
-          aria-label="Zoom In"
-        >
-          <Plus size={14} strokeWidth={2.1} />
-        </button>
-        <span className="en-zoom-sep" />
-        <button
-          type="button"
-          className="en-zoom-btn"
-          onClick={onResetZoom}
-          title="Reset Zoom (100%)"
-          aria-label="Reset Zoom"
-        >
-          <RotateCcw size={13} strokeWidth={2} />
-        </button>
+      <div className="en-bottom-right-controls">
+        {saveStatusLabel && (
+          <span
+            className={`en-save-badge is-${saveStatus}`}
+            title={`Note status: ${saveStatusLabel}`}
+          >
+            <span className="en-save-dot" />
+            <span>{saveStatusLabel}</span>
+          </span>
+        )}
+        <div className="en-zoom-pill">
+          <button
+            type="button"
+            className="en-zoom-btn"
+            onClick={onZoomOut}
+            title="Zoom Out"
+            aria-label="Zoom Out"
+          >
+            <Minus size={14} strokeWidth={2.1} />
+          </button>
+          <span className="en-zoom-sep" />
+          <button
+            type="button"
+            className="en-zoom-pct"
+            onClick={() => setMenuOpen(!menuOpen)}
+            title="Zoom Presets & Fit"
+          >
+            {pct}%
+          </button>
+          <span className="en-zoom-sep" />
+          <button
+            type="button"
+            className="en-zoom-btn"
+            onClick={onZoomIn}
+            title="Zoom In"
+            aria-label="Zoom In"
+          >
+            <Plus size={14} strokeWidth={2.1} />
+          </button>
+          <span className="en-zoom-sep" />
+          <button
+            type="button"
+            className="en-zoom-btn"
+            onClick={onResetZoom}
+            title="Reset Zoom (100%)"
+            aria-label="Reset Zoom"
+          >
+            <RotateCcw size={13} strokeWidth={2} />
+          </button>
+        </div>
       </div>
     </div>
   );

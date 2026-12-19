@@ -89,20 +89,28 @@ export const SelectionBar: React.FC<SelectionBarProps> = ({
               {SEL_COLORS.map((c) => (
                 <button
                   key={c}
-                  className="en-color-dot en-dot-sm"
+                  type="button"
+                  className="en-swatch"
                   style={{ backgroundColor: c }}
                   onClick={() => {
                     onChangeColor(c);
                     setColorOpen(false);
                   }}
+                  aria-label={`Color ${c}`}
                 />
               ))}
-              <input
-                type="color"
-                className="en-mini-color"
-                value={curColor === "transparent" ? "#ffffff" : curColor}
-                onChange={(e) => onChangeColor(e.target.value)}
-              />
+              <label
+                className="en-color-picker"
+                style={{ backgroundColor: curColor === "transparent" ? "#ffffff" : curColor }}
+                title="Custom color"
+              >
+                <input
+                  type="color"
+                  value={curColor === "transparent" ? "#ffffff" : curColor}
+                  onChange={(e) => onChangeColor(e.target.value)}
+                  aria-label="Pick custom selection color"
+                />
+              </label>
             </div>
           </div>
         )}

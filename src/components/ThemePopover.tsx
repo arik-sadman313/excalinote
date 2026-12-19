@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, Monitor } from "lucide-react";
+import { Check, Monitor, X } from "lucide-react";
 import {
   EXCALINOTE_THEMES,
   type ExcaliNoteThemeId,
@@ -22,8 +22,13 @@ export const ThemePopover: React.FC<ThemePopoverProps> = ({
     <div className="en-popover en-theme-popover" onPointerDown={(e) => e.stopPropagation()}>
       <div className="en-popover-header">
         <span>Appearance Theme</span>
-        <button className="en-icon-btn en-xs" onClick={onClose} aria-label="Close">
-          ×
+        <button
+          type="button"
+          className="en-icon-btn en-popover-close"
+          onClick={onClose}
+          aria-label="Close"
+        >
+          <X size={15} />
         </button>
       </div>
       <div className="en-theme-list">
