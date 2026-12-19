@@ -3,12 +3,31 @@ import { defineConfig } from "vitest/config";
 const virtualAssetsTestPlugin = {
   name: "excalinote-virtual-assets-test",
   resolveId(id: string) {
-    if (id === "virtual:excalinote-pdf-worker" || id === "virtual:excalinote-fonts") {
+    if (
+      id === "virtual:excalinote-pdf-worker" ||
+      id === "virtual:excalinote-fonts" ||
+      id === "obsidian"
+    ) {
       return `\0${id}`;
     }
     return undefined;
   },
   load(id: string) {
+    if (id === "\0obsidian") {
+      return `
+        export class Plugin {}
+        export class PluginSettingTab {}
+        export class Setting {}
+        export class TextFileView {}
+        export class FileView {}
+        export class MarkdownView {}
+        export class TFile {}
+        export class TFolder {}
+        export class Menu {}
+        export class Notice {}
+        export function normalizePath(p) { return p; }
+      `;
+    }
     if (id === "\0virtual:excalinote-pdf-worker") {
       return `export const PDF_WORKER_CODE = "self.onmessage=function(){};";`;
     }

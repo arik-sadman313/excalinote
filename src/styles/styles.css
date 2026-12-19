@@ -31,6 +31,7 @@
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
+  background-color: var(--en-canvas-bg, #0b1120);
   touch-action: none;
   overscroll-behavior: none;
 }
@@ -38,6 +39,29 @@
 .excalinote-root .excalinote-canvas-stage .excalidraw {
   width: 100%;
   height: 100%;
+  background-color: var(--en-canvas-bg, #0b1120);
+  --default-bg-color: var(--en-canvas-bg, #0b1120);
+  --theme-filter: none !important;
+}
+
+.excalinote-root .excalidraw,
+.excalinote-root .excalidraw.theme--dark,
+.excalinote-root .excalidraw canvas {
+  --theme-filter: none !important;
+  filter: none !important;
+}
+
+.excalinote-root.en-dark .excalidraw {
+  --default-bg-color: var(--en-canvas-bg, #0b1120);
+  --island-bg-color: var(--en-ui-surface, #1e293b);
+  --popup-bg-color: var(--en-ui-surface, #1e293b);
+  --popup-secondary-bg-color: var(--en-canvas-bg, #0b1120);
+  --popup-text-color: var(--en-ui-text, #e2e8f0);
+  --color-on-surface: var(--en-ui-text, #e2e8f0);
+  --color-surface-high: var(--en-ui-surface, #1e293b);
+  --icon-fill-color: var(--en-ui-text, #e2e8f0);
+  --default-border-color: var(--en-ui-border, rgba(148, 163, 184, 0.22));
+  --button-hover-bg: rgba(148, 163, 184, 0.16);
 }
 
 /* Hide Excalidraw's bulky default chrome while retaining native canvas & history */
@@ -84,14 +108,16 @@
 
 .excalinote-root .en-toolbar-primary {
   width: 100%;
-  padding: 5px 8px;
+  padding: 4px 6px;
   box-sizing: border-box;
 }
 
 .excalinote-root .en-toolbar-scroll {
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: nowrap;
+  gap: 4px;
+  width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
@@ -104,7 +130,7 @@
 .excalinote-root .en-tool-group {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   flex-shrink: 0;
 }
 
@@ -114,64 +140,139 @@
 
 .excalinote-root .en-toolbar-sep {
   width: 1px;
-  height: 20px;
+  height: 18px;
   background: var(--en-ui-border, rgba(148, 163, 184, 0.22));
   flex-shrink: 0;
   margin: 0 2px;
 }
 
-.excalinote-root .en-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
+.excalinote-root .en-toolbar-dock button.en-icon-btn,
+.excalinote-root button.en-icon-btn {
+  position: relative;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 29px !important;
+  height: 29px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box;
   border: 1px solid transparent;
   border-radius: 7px;
-  background: transparent;
-  color: var(--en-ui-text, #f1f5f9);
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--en-ui-text, #cbd5e1) !important;
+  box-shadow: none !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  line-height: 1;
+  font-size: 14px;
   cursor: pointer;
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-  flex-shrink: 0;
-  box-shadow: none;
+  flex-shrink: 0 !important;
 }
 
-.excalinote-root .en-icon-btn:hover:not(:disabled) {
-  background: var(--en-ui-surface, #1e293b);
+.excalinote-root .en-toolbar-dock button.en-icon-btn:hover:not(:disabled),
+.excalinote-root button.en-icon-btn:hover:not(:disabled) {
+  background: var(--en-ui-surface, #1e293b) !important;
+  background-color: var(--en-ui-surface, #1e293b) !important;
 }
 
-.excalinote-root .en-icon-btn.is-active {
-  background: var(--en-accent, #3b82f6);
-  color: var(--en-accent-text, #ffffff);
+.excalinote-root.en-dark .en-toolbar-dock button.en-icon-btn.is-active,
+.excalinote-root.en-dark button.en-icon-btn.is-active {
+  background: rgba(37, 99, 235, 0.28) !important;
+  background-color: rgba(37, 99, 235, 0.28) !important;
+  border-color: rgba(56, 189, 248, 0.72) !important;
+  color: #f8fafc !important;
 }
 
-.excalinote-root .en-icon-btn:disabled {
-  opacity: 0.35;
+.excalinote-root.en-light .en-toolbar-dock button.en-icon-btn.is-active,
+.excalinote-root.en-light button.en-icon-btn.is-active {
+  background: var(--en-accent, #2563eb) !important;
+  background-color: var(--en-accent, #2563eb) !important;
+  border-color: var(--en-accent, #2563eb) !important;
+  color: var(--en-accent-text, #ffffff) !important;
+}
+
+.excalinote-root .en-toolbar-dock button.en-icon-btn:disabled,
+.excalinote-root button.en-icon-btn:disabled {
+  opacity: 0.34 !important;
+  color: var(--en-ui-muted, #94a3b8) !important;
   cursor: default;
 }
 
-.excalinote-root .en-icon-btn.en-xs {
-  width: 22px;
-  height: 22px;
-  font-size: 14px;
+.excalinote-root .en-toolbar-dock button.en-icon-btn.en-xs,
+.excalinote-root button.en-icon-btn.en-xs {
+  width: 22px !important;
+  height: 22px !important;
+  font-size: 13px;
 }
 
-.excalinote-root .en-mode-pill {
-  display: inline-flex;
-  align-items: center;
+/* Explicit SVG protection against Obsidian desktop/mobile button & SVG resets */
+.excalinote-root button.en-icon-btn svg,
+.excalinote-root button.en-zoom-btn svg,
+.excalinote-root button.en-sel-btn svg,
+.excalinote-root button.en-btn svg,
+.excalinote-root button.en-drawer-item-btn svg,
+.excalinote-root button.en-theme-item svg,
+.excalinote-root button.en-mode-card svg {
+  width: 17px !important;
+  height: 17px !important;
+  min-width: 17px;
+  min-height: 17px;
+  flex-shrink: 0;
+  display: block !important;
+  stroke: currentColor !important;
+  fill: none !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: none;
+}
+
+.excalinote-root button.en-zoom-btn svg,
+.excalinote-root button.en-sel-btn svg,
+.excalinote-root button.en-icon-btn.en-xs svg,
+.excalinote-root button.en-theme-item svg {
+  width: 14px !important;
+  height: 14px !important;
+  min-width: 14px;
+  min-height: 14px;
+}
+
+.excalinote-root .en-theme-dot-badge {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid rgba(148, 163, 184, 0.65);
+  pointer-events: none;
+}
+
+.excalinote-root .en-toolbar-dock button.en-mode-pill {
+  display: inline-flex !important;
+  align-items: center !important;
   gap: 5px;
-  height: 28px;
-  padding: 0 9px;
+  height: 27px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 8px !important;
+  margin: 0 !important;
   border-radius: 999px;
   border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.24));
-  background: var(--en-ui-surface, #1e293b);
-  color: var(--en-ui-text, #f1f5f9);
+  background: var(--en-ui-surface, #1e293b) !important;
+  color: var(--en-ui-text, #f1f5f9) !important;
+  box-shadow: none !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  flex-shrink: 0;
+  flex-shrink: 0 !important;
 }
 
 .excalinote-root .en-mode-dot {
@@ -179,36 +280,45 @@
   height: 6px;
   border-radius: 50%;
   background: var(--en-accent, #3b82f6);
+  flex-shrink: 0;
 }
 
 .excalinote-root .en-pen-pills {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 3px;
-  border-radius: 9px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
   background: var(--en-ui-surface, #1e293b);
   border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.18));
+  flex-shrink: 0;
 }
 
-.excalinote-root .en-pen-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 7px;
-  border-radius: 7px;
+.excalinote-root .en-toolbar-dock button.en-pen-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px;
+  height: 25px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 5px !important;
+  margin: 0 !important;
+  border-radius: 6px;
   border: 1px solid transparent;
-  background: transparent;
-  color: var(--en-ui-text, #f1f5f9);
-  font-size: 11px;
+  background: transparent !important;
+  color: var(--en-ui-text, #f1f5f9) !important;
+  box-shadow: none !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  font-size: 10.5px;
   font-weight: 600;
   cursor: pointer;
+  flex-shrink: 0 !important;
 }
 
-.excalinote-root .en-pen-pill.is-active {
-  border-color: var(--en-accent, #3b82f6);
-  background: rgba(59, 130, 246, 0.18);
+.excalinote-root .en-toolbar-dock button.en-pen-pill.is-active {
+  border-color: rgba(56, 189, 248, 0.78) !important;
+  background: rgba(37, 99, 235, 0.26) !important;
 }
 
 .excalinote-root .en-pen-swatch {
@@ -219,14 +329,43 @@
 
 .excalinote-root .en-pen-width {
   font-variant-numeric: tabular-nums;
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .excalinote-root .en-save-badge {
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.2));
+  background: var(--en-ui-surface, #1e293b);
+  font-size: 10.5px;
+  font-weight: 500;
   color: var(--en-ui-muted, #94a3b8);
-  padding: 0 4px;
   white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.excalinote-root .en-save-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+  flex-shrink: 0;
+}
+
+.excalinote-root .en-save-badge.is-dirty .en-save-dot {
+  background: #f59e0b;
+}
+
+.excalinote-root .en-save-badge.is-saving .en-save-dot {
+  background: #38bdf8;
+}
+
+.excalinote-root .en-save-badge.is-error .en-save-dot {
+  background: #f43f5e;
 }
 
 /* Popovers */
@@ -353,14 +492,19 @@
   border-radius: 7px;
 }
 
-.excalinote-root .en-seg-btn {
+.excalinote-root button.en-seg-btn {
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   border: none;
   border-radius: 5px;
   padding: 4px 6px;
   font-size: 11px;
   background: transparent;
   color: var(--en-ui-muted, #94a3b8);
+  box-shadow: none;
+  -webkit-appearance: none;
+  appearance: none;
   cursor: pointer;
 }
 
@@ -377,16 +521,21 @@
   gap: 3px;
 }
 
-.excalinote-root .en-theme-item {
+.excalinote-root button.en-theme-item {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
+  min-width: 0;
+  min-height: 0;
   padding: 6px 8px;
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
   color: var(--en-ui-text, #f1f5f9);
+  box-shadow: none;
+  -webkit-appearance: none;
+  appearance: none;
   font-size: 12px;
   cursor: pointer;
   text-align: left;
@@ -487,10 +636,15 @@
   gap: 6px;
 }
 
-.excalinote-root .en-btn {
+.excalinote-root button.en-btn {
+  min-width: 0;
+  min-height: 0;
   padding: 5px 12px;
   border-radius: 7px;
   border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.24));
+  box-shadow: none;
+  -webkit-appearance: none;
+  appearance: none;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -523,41 +677,58 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 3px 5px;
+  padding: 3px 4px;
   border-radius: 999px;
-  background: var(--en-ui-bg, rgba(15, 23, 42, 0.94));
-  border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.22));
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  background: var(--en-ui-bg, rgba(15, 23, 42, 0.96));
+  border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.24));
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(10px);
 }
 
-.excalinote-root .en-zoom-btn,
-.excalinote-root .en-zoom-pct {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 24px;
+.excalinote-root .en-zoom-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--en-ui-border, rgba(148, 163, 184, 0.2));
+  flex-shrink: 0;
+}
+
+.excalinote-root .en-zoom-wrap button.en-zoom-btn,
+.excalinote-root .en-zoom-wrap button.en-zoom-pct {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 26px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
   border: none;
   border-radius: 999px;
-  background: transparent;
-  color: var(--en-ui-text, #f1f5f9);
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--en-ui-text, #f1f5f9) !important;
+  box-shadow: none !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
   cursor: pointer;
   font-size: 11px;
   font-weight: 600;
+  flex-shrink: 0;
 }
 
-.excalinote-root .en-zoom-btn {
-  width: 24px;
-  padding: 0;
+.excalinote-root .en-zoom-wrap button.en-zoom-btn {
+  width: 26px !important;
+  padding: 0 !important;
 }
 
-.excalinote-root .en-zoom-pct {
-  padding: 0 7px;
+.excalinote-root .en-zoom-wrap button.en-zoom-pct {
+  padding: 0 8px !important;
   font-variant-numeric: tabular-nums;
 }
 
-.excalinote-root .en-zoom-btn:hover,
-.excalinote-root .en-zoom-pct:hover {
-  background: var(--en-ui-surface, #1e293b);
+.excalinote-root .en-zoom-wrap button.en-zoom-btn:hover,
+.excalinote-root .en-zoom-wrap button.en-zoom-pct:hover {
+  background: var(--en-ui-surface, #1e293b) !important;
+  background-color: var(--en-ui-surface, #1e293b) !important;
 }
 
 .excalinote-root .en-zoom-menu {
@@ -750,20 +921,26 @@
   position: relative;
 }
 
-.excalinote-root .en-sel-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 26px;
-  min-width: 26px;
-  padding: 0 5px;
+.excalinote-root .en-selection-bar button.en-sel-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  min-height: 0 !important;
+  padding: 0 5px !important;
+  margin: 0 !important;
   border: none;
   border-radius: 6px;
-  background: transparent;
-  color: var(--en-ui-text, #f1f5f9);
+  background: transparent !important;
+  color: var(--en-ui-text, #f1f5f9) !important;
+  box-shadow: none !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .excalinote-root .en-sel-btn:hover {
@@ -919,9 +1096,10 @@
   background: rgba(59, 130, 246, 0.2);
 }
 
-.excalinote-root .en-drawer-item-btn {
+.excalinote-root button.en-drawer-item-btn {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -929,6 +1107,9 @@
   border: none;
   background: transparent;
   color: var(--en-ui-text, #f1f5f9);
+  box-shadow: none;
+  -webkit-appearance: none;
+  appearance: none;
   font-size: 12px;
   cursor: pointer;
   text-align: left;

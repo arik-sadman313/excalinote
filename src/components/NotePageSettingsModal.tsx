@@ -42,6 +42,9 @@ export const NotePageSettingsModal: React.FC<NotePageSettingsModalProps> = ({
   const [widthPx, setWidthPx] = useState(initialConfig.pageWidthPx);
   const [heightPx, setHeightPx] = useState(initialConfig.pageHeightPx);
   const [paperTheme, setPaperTheme] = useState<PaperTheme>(initialConfig.paperTheme);
+  const [showInfiniteGrid, setShowInfiniteGrid] = useState<boolean>(
+    initialConfig.showInfiniteGrid !== false
+  );
   const [templateAssetPath, setTemplateAssetPath] = useState<string | undefined>(
     initialConfig.templateAssetPath
   );
@@ -133,6 +136,19 @@ export const NotePageSettingsModal: React.FC<NotePageSettingsModalProps> = ({
               </button>
             </div>
           </div>
+
+          {mode === "infinite" && (
+            <div className="en-field">
+              <label className="en-check-inline">
+                <input
+                  type="checkbox"
+                  checked={showInfiniteGrid}
+                  onChange={(e) => setShowInfiniteGrid(e.target.checked)}
+                />
+                <span>Subtle background dot grid</span>
+              </label>
+            </div>
+          )}
 
           {mode === "page" && (
             <>
@@ -251,6 +267,7 @@ export const NotePageSettingsModal: React.FC<NotePageSettingsModalProps> = ({
                   pageWidthPx: Math.max(200, widthPx),
                   pageHeightPx: Math.max(200, heightPx),
                   paperTheme,
+                  showInfiniteGrid,
                   templateAssetPath,
                   pageCount: Math.max(1, initialConfig.pageCount),
                 },

@@ -65,19 +65,21 @@ export const GeometryToolbar: React.FC<GeometryToolbarProps> = ({
       <div className="en-toolbar-scroll">
         <div className="en-tool-group">
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "line" ? "is-active" : ""}`}
             onClick={() => onSelectTool("line")}
             title="Straight Line (Snaps & follows ruler edge)"
           >
-            <Minus size={16} />
+            <Minus size={16} strokeWidth={1.9} />
           </button>
 
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "node-edit" ? "is-active" : ""}`}
             onClick={() => onSelectTool("node-edit")}
             title="Node / Vertex Edit (drag vertex or box-select shared nodes)"
           >
-            <Spline size={16} />
+            <Spline size={16} strokeWidth={1.9} />
           </button>
         </div>
 
@@ -86,32 +88,36 @@ export const GeometryToolbar: React.FC<GeometryToolbarProps> = ({
         {/* Geometric Primitives */}
         <div className="en-tool-group">
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "circle" ? "is-active" : ""}`}
             onClick={() => onSelectTool("circle")}
             title="Circle / Ellipse"
           >
-            <Circle size={15} />
+            <Circle size={15} strokeWidth={1.9} />
           </button>
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "triangle" ? "is-active" : ""}`}
             onClick={() => onSelectTool("triangle")}
             title="Triangle"
           >
-            <Triangle size={15} />
+            <Triangle size={15} strokeWidth={1.9} />
           </button>
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "rectangle" ? "is-active" : ""}`}
             onClick={() => onSelectTool("rectangle")}
             title="Rectangle / Square"
           >
-            <Square size={15} />
+            <Square size={15} strokeWidth={1.9} />
           </button>
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "polygon" ? "is-active" : ""}`}
             onClick={() => onSelectTool("polygon")}
             title="Regular Polygon"
           >
-            <Pentagon size={15} />
+            <Pentagon size={15} strokeWidth={1.9} />
           </button>
           {activeTool === "polygon" && (
             <label className="en-cad-inline" title="Polygon sides">
@@ -134,19 +140,21 @@ export const GeometryToolbar: React.FC<GeometryToolbarProps> = ({
         {/* Drafting Instruments */}
         <div className="en-tool-group">
           <button
+            type="button"
             className={`en-icon-btn ${ruler.active ? "is-active" : ""}`}
             onClick={onToggleRuler}
             title="Virtual Ruler"
           >
-            <Ruler size={16} />
+            <Ruler size={16} strokeWidth={1.9} />
           </button>
 
           <button
+            type="button"
             className={`en-icon-btn ${compass.active ? "is-active" : ""}`}
             onClick={onToggleCompass}
             title="Virtual Drafting Compass"
           >
-            <Compass size={16} />
+            <Compass size={16} strokeWidth={1.9} />
           </button>
         </div>
 
@@ -155,14 +163,16 @@ export const GeometryToolbar: React.FC<GeometryToolbarProps> = ({
         {/* Dimensions & Trim */}
         <div className="en-tool-group">
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "dim-length" ? "is-active" : ""}`}
             onClick={() => onSelectTool("dim-length")}
             title="Length Dimension (click 2 points or segment)"
           >
-            <MoveHorizontal size={15} />
+            <MoveHorizontal size={15} strokeWidth={1.9} />
           </button>
 
           <button
+            type="button"
             className={`en-icon-btn en-cad-text-btn ${
               activeTool === "dim-angle" ? "is-active" : ""
             }`}
@@ -173,22 +183,25 @@ export const GeometryToolbar: React.FC<GeometryToolbarProps> = ({
           </button>
 
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "trim" ? "is-active" : ""}`}
             onClick={() => onSelectTool("trim")}
             title="CAD Trim (click overhanging line/arc segment)"
           >
-            <Scissors size={15} />
+            <Scissors size={15} strokeWidth={1.9} />
           </button>
 
           <button
+            type="button"
             className="en-icon-btn"
             onClick={onOpenGraphModal}
             title="Graph Plotter"
           >
-            <LineChart size={15} />
+            <LineChart size={15} strokeWidth={1.9} />
           </button>
 
           <button
+            type="button"
             className={`en-icon-btn ${magneticSnap ? "is-active" : ""}`}
             onClick={onToggleMagneticSnap}
             title={
@@ -197,7 +210,7 @@ export const GeometryToolbar: React.FC<GeometryToolbarProps> = ({
                 : "Magnetic Snap: OFF"
             }
           >
-            <Magnet size={15} />
+            <Magnet size={15} strokeWidth={1.9} />
           </button>
         </div>
 

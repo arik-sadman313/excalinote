@@ -13,13 +13,14 @@ import {
   Sigma,
   Image as ImageIcon,
   LineChart,
-  Compass,
+  DraftingCompass,
   Palette,
   Gauge,
   PenTool,
   FileDown,
 } from "lucide-react";
 import type { ExcaliNotePageConfig } from "../core/fileFormat";
+import type { SaveStatus } from "../core/sceneStore";
 import type { PrimaryToolId } from "../core/toolTypes";
 import { PAGE_DIMENSIONS_PX, type PenPreset } from "../settings";
 
@@ -42,13 +43,18 @@ interface PrimaryToolbarProps {
   onOpenGraphModal: () => void;
   onInsertImage: () => void;
   onToggleThemePopover: () => void;
+  themeSwatchColor?: string;
   pressureEnabled: boolean;
   onTogglePressure: () => void;
   stylusOnly: boolean;
   onToggleStylusOnly: () => void;
   onExportPdf: () => void;
+  saveStatus?: SaveStatus;
   saveStatusLabel: string;
 }
+
+const ICON_SIZE = 17;
+const ICON_STROKE = 1.9;
 
 export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
   activeTool,
@@ -69,18 +75,20 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
   onOpenGraphModal,
   onInsertImage,
   onToggleThemePopover,
+  themeSwatchColor,
   pressureEnabled,
   onTogglePressure,
   stylusOnly,
   onToggleStylusOnly,
   onExportPdf,
+  saveStatus = "saved",
   saveStatusLabel,
 }) => {
   const modeLabel =
     pageConfig.mode === "infinite"
       ? "Infinite"
       : pageConfig.templateAssetPath
-      ? `Page • Template`
+      ? "Page • Tpl"
       : pageConfig.pageSize === "custom"
       ? `Page • ${pageConfig.pageWidthPx}×${pageConfig.pageHeightPx}`
       : `Page • ${PAGE_DIMENSIONS_PX[pageConfig.pageSize].label}`;
@@ -91,15 +99,17 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
         {/* Left group */}
         <div className="en-tool-group">
           <button
+            type="button"
             className={`en-icon-btn ${drawerOpen ? "is-active" : ""}`}
             onClick={onToggleDrawer}
             title="Toggle Notes Explorer"
             aria-label="Toggle Notes Explorer"
           >
-            <FolderOpen size={16} />
+            <FolderOpen size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           <button
+            type="button"
             className="en-mode-pill"
             onClick={onOpenPageSettings}
             title="Note & Page Settings"
@@ -109,64 +119,70 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
           </button>
 
           <button
+            type="button"
             className="en-icon-btn"
             onClick={onUndo}
             disabled={!canUndo}
             title="Undo (Ctrl/Cmd+Z or 2-finger tap)"
             aria-label="Undo"
           >
-            <Undo2 size={16} />
+            <Undo2 size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
           <button
+            type="button"
             className="en-icon-btn"
             onClick={onRedo}
             disabled={!canRedo}
             title="Redo (Ctrl/Cmd+Shift+Z or 3-finger tap)"
             aria-label="Redo"
           >
-            <Redo2 size={16} />
+            <Redo2 size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
         </div>
 
         <div className="en-toolbar-sep" />
 
         {/* Core tool group */}
-        <div className="en-tool-group">
+        <div className="en-tool-group en-tool-group-core">
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "select" ? "is-active" : ""}`}
             onClick={() => onSelectTool("select", activeTool === "select")}
             title="Select & Marquee"
             aria-label="Select"
           >
-            <MousePointer2 size={16} />
+            <MousePointer2 size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "lasso" ? "is-active" : ""}`}
             onClick={() => onSelectTool("lasso", activeTool === "lasso")}
             title="Lasso Freehand Select"
             aria-label="Lasso"
           >
-            <Lasso size={16} />
+            <Lasso size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           {/* Quick Pen Presets */}
           <div className="en-pen-pills">
             {penPresets.map((preset, idx) => {
               const isSelected = activeTool === "pen" && activePenIndex === idx;
+              const dotSize = Math.min(13, Math.max(6, preset.width * 2));
               return (
                 <button
                   key={preset.id}
+                  type="button"
                   className={`en-pen-pill ${isSelected ? "is-active" : ""}`}
                   onClick={() => onSelectPenPreset(idx)}
-                  title={`${preset.label} (${preset.width.toFixed(1)} px) — click again to edit`}
+                  title={`${preset.label} (${preset.width.toFixed(1)} px) — click again to customize`}
                 >
                   <span
                     className="en-pen-swatch"
                     style={{
                       backgroundColor: preset.color,
-                      width: `${Math.min(14, Math.max(6, preset.width * 2))}px`,
-                      height: `${Math.min(14, Math.max(6, preset.width * 2))}px`,
+                      width: `${dotSize}px`,
+                      height: `${dotSize}px`,
                     }}
                   />
                   <span className="en-pen-width">{preset.width.toFixed(1)}</span>
@@ -176,84 +192,93 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
           </div>
 
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "highlighter" ? "is-active" : ""}`}
             onClick={() => onSelectTool("highlighter", activeTool === "highlighter")}
             title="Highlighter"
             aria-label="Highlighter"
           >
-            <Highlighter size={16} />
+            <Highlighter size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "laser" ? "is-active" : ""}`}
             onClick={() => onSelectTool("laser", activeTool === "laser")}
             title="Laser Pointer"
             aria-label="Laser Pointer"
           >
-            <Sparkles size={16} />
+            <Sparkles size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "eraser" ? "is-active" : ""}`}
             onClick={() => onSelectTool("eraser", activeTool === "eraser")}
-            title="Eraser (click again for By Size / Whole Stroke)"
+            title="Eraser (tap active icon for By Size / Whole Stroke)"
             aria-label="Eraser"
           >
-            <Eraser size={16} />
+            <Eraser size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "fill" ? "is-active" : ""}`}
             onClick={() => onSelectTool("fill", activeTool === "fill")}
-            title="Paint Bucket / Region Fill"
+            title="Paint Bucket / Region Fill (tap active icon for color & opacity)"
             aria-label="Fill"
           >
-            <PaintBucket size={16} />
+            <PaintBucket size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "text" ? "is-active" : ""}`}
             onClick={() => onSelectTool("text", activeTool === "text")}
             title="Text Tool"
             aria-label="Text"
           >
-            <Type size={16} />
+            <Type size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           <button
+            type="button"
             className={`en-icon-btn ${activeTool === "latex" ? "is-active" : ""}`}
             onClick={() => onSelectTool("latex", activeTool === "latex")}
-            title="LaTeX Equation (Offline KaTeX)"
+            title="LaTeX Equation (Offline Vector SVG)"
             aria-label="LaTeX Equation"
           >
-            <Sigma size={16} />
+            <Sigma size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           <button
+            type="button"
             className="en-icon-btn"
             onClick={onInsertImage}
             title="Insert Image"
             aria-label="Insert Image"
           >
-            <ImageIcon size={16} />
+            <ImageIcon size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           <button
+            type="button"
             className="en-icon-btn"
             onClick={onOpenGraphModal}
             title="Graph Plotter"
             aria-label="Graph Plotter"
           >
-            <LineChart size={16} />
+            <LineChart size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           <button
-            className={`en-icon-btn ${geometryOpen ? "is-active" : ""}`}
+            type="button"
+            className={`en-icon-btn en-cad-toggle-btn ${geometryOpen ? "is-active" : ""}`}
             onClick={onToggleGeometry}
-            title="Toggle Precision Geometry & CAD Toolbar"
+            title="Toggle Precision Geometry & CAD Drafting Bar"
             aria-label="Geometry Toolbar"
           >
-            <Compass size={16} />
+            <DraftingCompass size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
         </div>
 
@@ -262,21 +287,33 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
         {/* Right utility group */}
         <div className="en-tool-group en-tool-group-right">
           {saveStatusLabel && (
-            <span className="en-save-badge" title="Save status">
-              {saveStatusLabel}
+            <span
+              className={`en-save-badge is-${saveStatus}`}
+              title={`Note status: ${saveStatusLabel}`}
+            >
+              <span className="en-save-dot" />
+              <span>{saveStatusLabel}</span>
             </span>
           )}
 
           <button
-            className="en-icon-btn"
+            type="button"
+            className="en-icon-btn en-theme-btn"
             onClick={onToggleThemePopover}
             title="Appearance Theme"
             aria-label="Appearance Theme"
           >
-            <Palette size={16} />
+            <Palette size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+            {themeSwatchColor && (
+              <span
+                className="en-theme-dot-badge"
+                style={{ backgroundColor: themeSwatchColor }}
+              />
+            )}
           </button>
 
           <button
+            type="button"
             className={`en-icon-btn ${pressureEnabled ? "is-active" : ""}`}
             onClick={onTogglePressure}
             title={
@@ -286,10 +323,11 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
             }
             aria-label="Pressure Sensitivity"
           >
-            <Gauge size={16} />
+            <Gauge size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           <button
+            type="button"
             className={`en-icon-btn ${stylusOnly ? "is-active" : ""}`}
             onClick={onToggleStylusOnly}
             title={
@@ -299,16 +337,17 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
             }
             aria-label="Stylus Only Mode"
           >
-            <PenTool size={16} />
+            <PenTool size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
           <button
+            type="button"
             className="en-icon-btn en-export-btn"
             onClick={onExportPdf}
             title="Export PDF"
             aria-label="Export PDF"
           >
-            <FileDown size={16} />
+            <FileDown size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
         </div>
       </div>

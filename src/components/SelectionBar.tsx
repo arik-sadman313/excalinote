@@ -138,35 +138,39 @@ export const SelectionBar: React.FC<SelectionBarProps> = ({
       </div>
 
       <button
+        type="button"
         className="en-sel-btn"
         onClick={() => onRotateBy(-90)}
         title="Rotate 90° CCW"
       >
-        <RotateCcw size={14} />
+        <RotateCcw size={14} strokeWidth={1.9} />
       </button>
       <button
+        type="button"
         className="en-sel-btn"
         onClick={() => onRotateBy(90)}
         title="Rotate 90° CW"
       >
-        <RotateCw size={14} />
+        <RotateCw size={14} strokeWidth={1.9} />
       </button>
-      <button className="en-sel-btn" onClick={onDuplicate} title="Duplicate">
-        <Copy size={14} />
+      <button type="button" className="en-sel-btn" onClick={onDuplicate} title="Duplicate">
+        <Copy size={14} strokeWidth={1.9} />
       </button>
       <button
+        type="button"
         className={`en-sel-btn ${allLocked ? "is-active" : ""}`}
         onClick={onToggleLock}
         title={allLocked ? "Unlock" : "Lock"}
       >
-        {allLocked ? <Lock size={14} /> : <Unlock size={14} />}
+        {allLocked ? <Lock size={14} strokeWidth={1.9} /> : <Unlock size={14} strokeWidth={1.9} />}
       </button>
       <button
+        type="button"
         className="en-sel-btn en-sel-danger"
         onClick={onDelete}
         title="Delete"
       >
-        <Trash2 size={14} />
+        <Trash2 size={14} strokeWidth={1.9} />
       </button>
     </div>
   );

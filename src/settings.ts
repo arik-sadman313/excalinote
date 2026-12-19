@@ -54,6 +54,7 @@ export interface ExcaliNoteSettings {
   defaultMode: CanvasMode;
   defaultPageSize: PageSizePreset;
   defaultPaperTheme: PaperTheme;
+  defaultInfiniteGrid: boolean;
   pinnedFolder: string;
   attachmentsFolder: string;
   defaultFolder: string;
@@ -109,6 +110,7 @@ export const DEFAULT_SETTINGS: ExcaliNoteSettings = {
   defaultMode: "infinite",
   defaultPageSize: "a4-portrait",
   defaultPaperTheme: "dark",
+  defaultInfiniteGrid: true,
   pinnedFolder: "",
   attachmentsFolder: "",
   defaultFolder: "ExcaliNotes",

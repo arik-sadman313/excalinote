@@ -9,6 +9,9 @@ interface OverlayCanvasProps {
   overlayStateRef: React.MutableRefObject<OverlayStateSnapshot>;
   registerInvalidate?: (fn: () => void) => void;
   pxPerCm: number;
+  mode?: "infinite" | "page";
+  showInfiniteGrid?: boolean;
+  isDarkTheme?: boolean;
   onUnlockElement: (elementId: string) => void;
   width: number;
   height: number;
@@ -86,6 +89,9 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
   overlayStateRef,
   registerInvalidate,
   pxPerCm,
+  mode = "infinite",
+  showInfiniteGrid = true,
+  isDarkTheme = true,
   onUnlockElement,
   width,
   height,
@@ -123,6 +129,35 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
           const snap = overlayStateRef.current;
           snap.dirty = false;
           const now = performance.now();
+
+          // 0. Subtle spatial dot grid in Infinite Mode synced to pan/zoom
+          if (mode === "infinite" && showInfiniteGrid) {
+            const zoom = Math.max(0.1, viewport.zoom || 1);
+            let sceneStep = 28;
+            while (sceneStep * zoom < 16) sceneStep *= 2;
+            while (sceneStep * zoom > 56) sceneStep /= 2;
+
+            const startSceneX = -viewport.scrollX;
+            const endSceneX = width / zoom - viewport.scrollX;
+            const startSceneY = -viewport.scrollY;
+            const endSceneY = height / zoom - viewport.scrollY;
+
+            const firstX = Math.floor(startSceneX / sceneStep) * sceneStep;
+            const firstY = Math.floor(startSceneY / sceneStep) * sceneStep;
+
+            ctx.save();
+            ctx.fillStyle = isDarkTheme
+              ? "rgba(255, 255, 255, 0.065)"
+              : "rgba(15, 23, 42, 0.09)";
+            for (let sx = firstX; sx <= endSceneX; sx += sceneStep) {
+              const vx = (sx + viewport.scrollX) * zoom;
+              for (let sy = firstY; sy <= endSceneY; sy += sceneStep) {
+                const vy = (sy + viewport.scrollY) * zoom;
+                ctx.fillRect(Math.round(vx), Math.round(vy), 1.5, 1.5);
+              }
+            }
+            ctx.restore();
+          }
 
           // 1. Locked elements dashed amber outline
           for (const el of elements) {
@@ -459,7 +494,18 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
       }
       registerInvalidate?.(() => {});
     };
-  }, [elements, height, overlayStateRef, pxPerCm, registerInvalidate, viewport, width]);
+  }, [
+    elements,
+    height,
+    isDarkTheme,
+    mode,
+    overlayStateRef,
+    pxPerCm,
+    registerInvalidate,
+    showInfiniteGrid,
+    viewport,
+    width,
+  ]);
 
   // Interactive padlock badges for locked elements
   const lockedBadges = elements

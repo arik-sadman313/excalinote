@@ -31,6 +31,7 @@ export const ZoomControl: React.FC<ZoomControlProps> = ({
         <div className="en-popover en-zoom-menu">
           {isPageMode && onFitToPage && (
             <button
+              type="button"
               className="en-menu-item"
               onClick={() => {
                 onFitToPage();
@@ -41,6 +42,7 @@ export const ZoomControl: React.FC<ZoomControlProps> = ({
             </button>
           )}
           <button
+            type="button"
             className="en-menu-item"
             onClick={() => {
               onFitToContent();
@@ -53,6 +55,7 @@ export const ZoomControl: React.FC<ZoomControlProps> = ({
           {[0.5, 0.75, 1, 1.5, 2].map((z) => (
             <button
               key={z}
+              type="button"
               className="en-menu-item"
               onClick={() => {
                 onSetZoom(z);
@@ -65,26 +68,43 @@ export const ZoomControl: React.FC<ZoomControlProps> = ({
         </div>
       )}
       <div className="en-zoom-pill">
-        <button className="en-zoom-btn" onClick={onZoomOut} title="Zoom Out" aria-label="Zoom Out">
-          <Minus size={14} />
-        </button>
         <button
+          type="button"
+          className="en-zoom-btn"
+          onClick={onZoomOut}
+          title="Zoom Out"
+          aria-label="Zoom Out"
+        >
+          <Minus size={14} strokeWidth={2.1} />
+        </button>
+        <span className="en-zoom-sep" />
+        <button
+          type="button"
           className="en-zoom-pct"
           onClick={() => setMenuOpen((v) => !v)}
           title="Zoom Presets & Fit"
         >
           {pct}%
         </button>
-        <button className="en-zoom-btn" onClick={onZoomIn} title="Zoom In" aria-label="Zoom In">
-          <Plus size={14} />
-        </button>
+        <span className="en-zoom-sep" />
         <button
+          type="button"
+          className="en-zoom-btn"
+          onClick={onZoomIn}
+          title="Zoom In"
+          aria-label="Zoom In"
+        >
+          <Plus size={14} strokeWidth={2.1} />
+        </button>
+        <span className="en-zoom-sep" />
+        <button
+          type="button"
           className="en-zoom-btn"
           onClick={onResetZoom}
           title="Reset Zoom (100%)"
           aria-label="Reset Zoom"
         >
-          <RotateCcw size={13} />
+          <RotateCcw size={13} strokeWidth={2} />
         </button>
       </div>
     </div>

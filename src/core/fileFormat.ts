@@ -21,6 +21,7 @@ export interface ExcaliNotePageConfig {
   pageWidthPx: number;
   pageHeightPx: number;
   paperTheme: PaperTheme;
+  showInfiniteGrid?: boolean;
   templateAssetPath?: string;
   pageCount: number;
 }
@@ -94,6 +95,7 @@ export function createDefaultDocument(
       pageWidthPx,
       pageHeightPx,
       paperTheme,
+      showInfiniteGrid: true,
       pageCount: 1,
     },
     elements: [],
@@ -417,6 +419,7 @@ export function parseExcaliNote(raw: string, fallbackTitle = "Untitled Note"): P
         pageWidthPx,
         pageHeightPx,
         paperTheme,
+        showInfiniteGrid: pc.showInfiniteGrid !== false,
         templateAssetPath:
           typeof pc.templateAssetPath === "string" ? pc.templateAssetPath : undefined,
         pageCount: typeof pc.pageCount === "number" && pc.pageCount >= 1 ? pc.pageCount : 1,

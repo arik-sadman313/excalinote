@@ -238,7 +238,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
   const [selectedIds, setSelectedIds] = useState<Record<string, true>>({});
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -465,6 +465,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
       if (preset) {
         applyPenPresetToExcalidraw(preset);
       }
+      let addedInitialFrames = false;
       if (pageConfigRef.current.mode === "page") {
         const hasFrames = api
           .getSceneElements()
@@ -479,7 +480,13 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
             elements: synced,
             captureUpdate: CaptureUpdateAction.NEVER,
           });
+          addedInitialFrames = true;
         }
+      }
+      if (!addedInitialFrames) {
+        sceneStore.markCleanBaseline(api.getSceneElements(), api.getFiles());
+      } else {
+        sceneStore.markDirty();
       }
       syncUndoRedoButtons();
     },
@@ -500,7 +507,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
 
   // Apply stroke stabilizer / pressure normalization when a new freedraw stroke commits
   const handleSceneChange = useCallback(
-    (elements: readonly ExcalidrawElement[], appState: AppState) => {
+    (elements: readonly ExcalidrawElement[], appState: AppState, files?: BinaryFiles) => {
       setSceneElements(elements);
       setSelectedIds(appState.selectedElementIds);
       setViewport((prev) => {
@@ -601,7 +608,10 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
       }
 
       syncUndoRedoButtons();
-      sceneStore.markDirty();
+      sceneStore.handleSceneContentChange(
+        elements,
+        files ?? apiRef.current?.getFiles() ?? {}
+      );
     },
     [
       pressureEnabled,
@@ -2946,13 +2956,11 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
   const saveStatusLabel =
     saveStatus === "saving"
       ? "Saving..."
-      : saveStatus === "saved"
-      ? "Saved"
       : saveStatus === "error"
       ? "Save error"
       : saveStatus === "dirty"
       ? "Unsaved"
-      : "";
+      : "Saved";
 
   const cssVars = {
     "--en-canvas-bg": resolvedTheme.canvasBg,
@@ -2971,7 +2979,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
     <div
       ref={rootRef}
       className={`excalinote-root ${
-        resolvedTheme.excalidrawTheme === "dark" ? "en-dark" : "en-light"
+        resolvedTheme.isDark ? "en-dark" : "en-light"
       } ${isBottomDock ? "en-dock-bottom" : "en-dock-top"}`}
       style={cssVars}
     >
@@ -3042,6 +3050,8 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
             );
           }}
           onExportPdf={() => void handleExportPdf()}
+          themeSwatchColor={resolvedTheme.swatch}
+          saveStatus={saveStatus}
           saveStatusLabel={saveStatusLabel}
         />
 
@@ -3252,6 +3262,9 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
               invalidateOverlayRef.current = fn;
             }}
             pxPerCm={settings.pxPerCm}
+            mode={pageConfig.mode}
+            showInfiniteGrid={pageConfig.showInfiniteGrid !== false}
+            isDarkTheme={resolvedTheme.isDark}
             onUnlockElement={handleUnlockElement}
             width={stageSize.width}
             height={stageSize.height}

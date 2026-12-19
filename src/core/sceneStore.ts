@@ -13,6 +13,27 @@ export interface SceneSnapshot {
   files: BinaryFiles;
 }
 
+/**
+ * Deterministic fingerprint covering scene content (`elements` versions/deletions + `files` keys).
+ * Deliberately excludes transient UI `appState` fields (zoom/scroll/selection/tool) so
+ * initial mount hydration and panning never falsely mark an untouched note "Unsaved".
+ */
+export function computeSceneContentFingerprint(
+  elements: readonly ExcalidrawElement[],
+  files: BinaryFiles | Record<string, unknown>
+): string {
+  const elPart = elements
+    .map(
+      (e) =>
+        `${e.id}:${e.version ?? 0}:${e.versionNonce ?? 0}:${e.isDeleted ? 1 : 0}`
+    )
+    .join("|");
+  const filePart = Object.keys(files || {})
+    .sort()
+    .join(",");
+  return `${elPart}#${filePart}`;
+}
+
 export class SceneStore {
   private api: ExcalidrawImperativeAPI | null = null;
   private dirty = false;
@@ -23,6 +44,7 @@ export class SceneStore {
   private isSaving = false;
   private pendingAfterSave = false;
   private disposed = false;
+  private cleanFingerprint: string | null = null;
 
   constructor(
     onSave: (snapshot: SceneSnapshot) => Promise<void>,
@@ -44,6 +66,43 @@ export class SceneStore {
 
   isDirty(): boolean {
     return this.dirty;
+  }
+
+  hasCleanBaseline(): boolean {
+    return this.cleanFingerprint !== null;
+  }
+
+  markCleanBaseline(
+    elements: readonly ExcalidrawElement[],
+    files: BinaryFiles | Record<string, unknown> = {}
+  ): void {
+    if (this.disposed) return;
+    this.cleanFingerprint = computeSceneContentFingerprint(elements, files);
+    if (!this.dirty) {
+      this.onStatusChange("saved");
+    }
+  }
+
+  /**
+   * Called from Excalidraw's `onChange`. Ignores initial hydration ticks and
+   * pure viewport/selection ticks; only marks dirty when scene content changes.
+   */
+  handleSceneContentChange(
+    elements: readonly ExcalidrawElement[],
+    files: BinaryFiles | Record<string, unknown> = {}
+  ): boolean {
+    if (this.disposed) return false;
+    const fp = computeSceneContentFingerprint(elements, files);
+    if (this.cleanFingerprint === null) {
+      this.cleanFingerprint = fp;
+      this.onStatusChange("saved");
+      return false;
+    }
+    if (fp === this.cleanFingerprint && !this.dirty) {
+      return false;
+    }
+    this.markDirty();
+    return true;
   }
 
   markDirty(): void {
@@ -80,8 +139,10 @@ export class SceneStore {
       const elements = this.api.getSceneElements();
       const appState = this.api.getAppState();
       const files = this.api.getFiles();
+      const savedFp = computeSceneContentFingerprint(elements, files);
       this.dirty = false;
       await this.onSaveCallback({ elements, appState, files });
+      this.cleanFingerprint = savedFp;
       if (!this.disposed) {
         this.onStatusChange(this.dirty ? "dirty" : "saved");
       }
