@@ -1,0 +1,44 @@
+{
+  "name": "excalinote",
+  "version": "0.1.0",
+  "description": "Standalone cross-device handwritten note-taking and CAD drafting plugin for Obsidian",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs --watch",
+    "build": "node esbuild.config.mjs --production",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "deploy": "node scripts/deploy.mjs"
+  },
+  "keywords": [
+    "obsidian",
+    "excalidraw",
+    "handwriting",
+    "notes",
+    "math",
+    "cad"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@excalidraw/excalidraw": "^0.18.1",
+    "katex": "^0.19.1",
+    "lucide-react": "^1.94.0",
+    "mathjax-full": "^3.2.2",
+    "mathjs": "^15.3.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/katex": "^0.16.8",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@vitest/ui": "^5.1.2",
+    "esbuild": "^0.28.2",
+    "jsdom": "^28.1.0",
+    "obsidian": "^1.16.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
