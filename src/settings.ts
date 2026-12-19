@@ -52,6 +52,7 @@ export interface ExcaliNoteSettings {
   smoothingStrength: number;
   holdStillShapeSnap: boolean;
   magneticSnap: boolean;
+  cadBetaEnabled: boolean;
   defaultMode: CanvasMode;
   defaultPageSize: PageSizePreset;
   defaultPaperTheme: PaperTheme;
@@ -105,10 +106,11 @@ export const DEFAULT_SETTINGS: ExcaliNoteSettings = {
   touchPansInStylusOnly: true,
   allowTwoFingerPanInStylusOnly: true,
   pressureSensitivity: true,
-  strokeSmoothing: true,
+  strokeSmoothing: false,
   smoothingStrength: 0.35,
   holdStillShapeSnap: false,
   magneticSnap: true,
+  cadBetaEnabled: false,
   defaultMode: "infinite",
   defaultPageSize: "a4-portrait",
   defaultPaperTheme: "dark",
@@ -276,6 +278,16 @@ export class ExcaliNoteSettingTab extends PluginSettingTab {
       .addToggle((t) =>
         t.setValue(this.plugin.settings.holdStillShapeSnap).onChange(async (val) => {
           this.plugin.settings.holdStillShapeSnap = val;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Enable Geometry & CAD Tools (Beta)")
+      .setDesc("Show virtual ruler, compass, polygons, node editor, trim, and dynamic length/angle dimensions.")
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.cadBetaEnabled).onChange(async (val) => {
+          this.plugin.settings.cadBetaEnabled = val;
           await this.plugin.saveSettings();
         })
       );

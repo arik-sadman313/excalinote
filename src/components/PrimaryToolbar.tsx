@@ -39,6 +39,7 @@ interface PrimaryToolbarProps {
   penPresets: PenPreset[];
   activePenIndex: number;
   onSelectPenPreset: (index: number) => void;
+  cadBetaEnabled?: boolean;
   geometryOpen: boolean;
   onToggleGeometry: () => void;
   onOpenGraphModal: () => void;
@@ -71,6 +72,7 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
   penPresets,
   activePenIndex,
   onSelectPenPreset,
+  cadBetaEnabled = false,
   geometryOpen,
   onToggleGeometry,
   onOpenGraphModal,
@@ -280,15 +282,17 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
             <LineChart size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
 
-          <button
-            type="button"
-            className={`en-icon-btn en-cad-toggle-btn ${geometryOpen ? "is-active" : ""}`}
-            onClick={onToggleGeometry}
-            title="Toggle Precision Geometry & CAD Drafting Bar"
-            aria-label="Geometry Toolbar"
-          >
-            <DraftingCompass size={ICON_SIZE} strokeWidth={ICON_STROKE} />
-          </button>
+          {cadBetaEnabled && (
+            <button
+              type="button"
+              className={`en-icon-btn en-cad-toggle-btn ${geometryOpen ? "is-active" : ""}`}
+              onClick={onToggleGeometry}
+              title="Toggle Precision Geometry & CAD Drafting Bar"
+              aria-label="Geometry Toolbar"
+            >
+              <DraftingCompass size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+            </button>
+          )}
         </div>
 
         <div className="en-toolbar-sep" />

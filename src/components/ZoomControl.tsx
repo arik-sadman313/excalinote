@@ -1,9 +1,12 @@
 import React, { useState } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
+import type { ViewportTransformState } from "../core/coordTransform";
 import type { SaveStatus } from "../core/sceneStore";
+import { useOptionalViewportValue, type ViewportStore } from "../hooks/useViewportStore";
 
 interface ZoomControlProps {
-  zoom: number;
+  zoom?: number;
+  viewportStore?: ViewportStore;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetZoom: () => void;
@@ -17,8 +20,11 @@ interface ZoomControlProps {
   saveStatusLabel?: string;
 }
 
+const DEFAULT_VP: ViewportTransformState = { scrollX: 0, scrollY: 0, zoom: 1 };
+
 export const ZoomControl: React.FC<ZoomControlProps> = ({
-  zoom,
+  zoom: zoomProp = 1,
+  viewportStore,
   onZoomIn,
   onZoomOut,
   onResetZoom,
@@ -31,6 +37,11 @@ export const ZoomControl: React.FC<ZoomControlProps> = ({
   saveStatus = "saved",
   saveStatusLabel = "Saved",
 }) => {
+  const liveViewport = useOptionalViewportValue(viewportStore, {
+    ...DEFAULT_VP,
+    zoom: zoomProp,
+  });
+  const zoom = viewportStore ? liveViewport.zoom : zoomProp;
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const menuOpen =
     controlledMenuOpen !== undefined ? controlledMenuOpen : uncontrolledOpen;

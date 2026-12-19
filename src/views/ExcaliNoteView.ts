@@ -11,6 +11,7 @@ import type ExcaliNotePlugin from "../main";
 import {
   createDefaultDocument,
   parseExcaliNote,
+  pruneOrphanedBinaryFiles,
   serializeExcaliNote,
   type ExcaliNoteDocument,
   type ExcaliNoteFileRef,
@@ -112,13 +113,24 @@ class ExcaliNoteErrorBoundary extends React.Component<
   }
 }
 
+export interface LiveDocumentSnapshot {
+  snapshot: SceneSnapshot;
+  docMeta: ExcaliNoteDocument["metadata"];
+  pageConfig: ExcaliNoteDocument["pageConfig"];
+}
+
 export class ExcaliNoteView extends TextFileView {
   plugin: ExcaliNotePlugin;
   private reactRoot: Root | null = null;
   private currentDoc: ExcaliNoteDocument | null = null;
   private flushHandler: (() => Promise<void>) | null = null;
+  private liveSnapshotGetter: (() => LiveDocumentSnapshot | null) | null = null;
   private cleanupListeners: Array<() => void> = [];
   private isLoaded = false;
+  private loadedFilePath: string | null = null;
+  private loadingPromise: Promise<void> | null = null;
+  private loadingPath: string | null = null;
+  private loadGeneration = 0;
 
   constructor(leaf: WorkspaceLeaf, plugin: ExcaliNotePlugin) {
     super(leaf);
@@ -170,27 +182,36 @@ export class ExcaliNoteView extends TextFileView {
       state && typeof state === "object" && "file" in state
         ? (state as { file?: unknown }).file
         : undefined;
-    if (!this.isLoaded && typeof filePath === "string" && filePath) {
+
+    if (this.loadingPromise) {
+      await this.loadingPromise.catch(() => {});
+    }
+
+    if (
+      typeof filePath === "string" &&
+      filePath &&
+      (!this.isLoaded || this.loadedFilePath !== filePath)
+    ) {
       const target = this.app.vault.getAbstractFileByPath(filePath);
       if (target instanceof TFile) {
         try {
           this.file = target;
           const fresh = await this.app.vault.read(target);
           this.data = fresh;
-          await this.renderFromRawData(fresh);
+          await this.requestLoadFromRaw(fresh, target.path);
           this.refreshLeafHeader();
         } catch (err) {
           this.renderDiagnosticErrorUI(err, this.data ?? "");
         }
       } else {
         this.app.workspace.onLayoutReady(() => {
-          if (this.isLoaded) return;
+          if (this.isLoaded && this.loadedFilePath === filePath) return;
           const delayedTarget = this.app.vault.getAbstractFileByPath(filePath);
           if (delayedTarget instanceof TFile) {
             this.file = delayedTarget;
             void this.app.vault.read(delayedTarget).then(async (fresh) => {
               this.data = fresh;
-              await this.renderFromRawData(fresh);
+              await this.requestLoadFromRaw(fresh, delayedTarget.path);
               this.refreshLeafHeader();
             });
           } else {
@@ -217,6 +238,7 @@ export class ExcaliNoteView extends TextFileView {
   }
 
   async onClose(): Promise<void> {
+    this.loadGeneration += 1;
     if (this.flushHandler) {
       try {
         await this.flushHandler();
@@ -225,6 +247,7 @@ export class ExcaliNoteView extends TextFileView {
       }
       this.flushHandler = null;
     }
+    this.liveSnapshotGetter = null;
     for (const unsub of this.cleanupListeners) {
       unsub();
     }
@@ -232,6 +255,9 @@ export class ExcaliNoteView extends TextFileView {
     this.unmountReact();
     this.currentDoc = null;
     this.isLoaded = false;
+    this.loadedFilePath = null;
+    this.loadingPromise = null;
+    this.loadingPath = null;
   }
 
   async onLoadFile(file: TFile): Promise<void> {
@@ -281,6 +307,49 @@ export class ExcaliNoteView extends TextFileView {
   }
 
   getViewData(): string {
+    const live = this.liveSnapshotGetter?.();
+    if (live) {
+      const { snapshot, docMeta, pageConfig } = live;
+      const prunedFiles = pruneOrphanedBinaryFiles(snapshot.elements, snapshot.files);
+      const fileRefs: Record<string, ExcaliNoteFileRef> = {};
+      for (const [id, binary] of Object.entries(prunedFiles)) {
+        if (!binary) continue;
+        const existingRef = this.currentDoc?.files[id];
+        if (existingRef?.vaultPath) {
+          fileRefs[id] = existingRef;
+        } else {
+          fileRefs[id] = {
+            id,
+            mimeType: binary.mimeType,
+            dataURL: binary.dataURL,
+            created: binary.created,
+          };
+        }
+      }
+      const liveDoc: ExcaliNoteDocument = {
+        metadata: {
+          ...docMeta,
+          mode: pageConfig.mode,
+          pageSize: pageConfig.pageSize,
+          pageWidthPx: pageConfig.pageWidthPx,
+          pageHeightPx: pageConfig.pageHeightPx,
+          paperTheme: pageConfig.paperTheme,
+        },
+        pageConfig,
+        elements: [...snapshot.elements],
+        appState: {
+          viewBackgroundColor: snapshot.appState.viewBackgroundColor,
+          scrollX: snapshot.appState.scrollX,
+          scrollY: snapshot.appState.scrollY,
+          zoom: { value: snapshot.appState.zoom.value },
+          gridSize: snapshot.appState.gridSize,
+          theme: snapshot.appState.theme,
+        },
+        files: fileRefs,
+      };
+      this.currentDoc = liveDoc;
+      return serializeExcaliNote(liveDoc);
+    }
     if (this.currentDoc) {
       return serializeExcaliNote(this.currentDoc);
     }
@@ -288,22 +357,60 @@ export class ExcaliNoteView extends TextFileView {
   }
 
   clear(): void {
+    this.loadGeneration += 1;
     this.unmountReact();
     this.contentEl.empty();
     this.currentDoc = null;
+    this.liveSnapshotGetter = null;
     this.isLoaded = false;
+    this.loadedFilePath = null;
+    this.loadingPromise = null;
+    this.loadingPath = null;
   }
 
   setViewData(data: string, clear: boolean): void {
     this.data = data;
-    if (clear || !this.isLoaded) {
-      void this.renderFromRawData(data).catch((err) => {
+    const targetPath = this.file?.path ?? null;
+    if (clear || !this.isLoaded || this.loadedFilePath !== targetPath) {
+      void this.requestLoadFromRaw(data, targetPath).catch((err) => {
         this.renderDiagnosticErrorUI(err, data);
       });
     }
   }
 
-  private async renderFromRawData(rawData: string): Promise<void> {
+  private requestLoadFromRaw(
+    rawData: string,
+    targetPath: string | null
+  ): Promise<void> {
+    if (
+      this.loadingPromise &&
+      this.loadingPath === targetPath &&
+      this.data === rawData
+    ) {
+      return this.loadingPromise;
+    }
+
+    const gen = ++this.loadGeneration;
+    this.loadingPath = targetPath;
+    const prev = this.loadingPromise?.catch(() => {}) ?? Promise.resolve();
+    const next = prev.then(async () => {
+      if (gen !== this.loadGeneration) return;
+      await this.renderFromRawData(rawData, targetPath, gen);
+    }).finally(() => {
+      if (gen === this.loadGeneration) {
+        this.loadingPromise = null;
+        this.loadingPath = null;
+      }
+    });
+    this.loadingPromise = next;
+    return next;
+  }
+
+  private async renderFromRawData(
+    rawData: string,
+    targetPath: string | null = this.file?.path ?? null,
+    expectedGen: number = this.loadGeneration
+  ): Promise<void> {
     const fallbackTitle =
       this.file?.basename.replace(/\.excalinote$/i, "") ?? "Untitled Note";
 
@@ -328,10 +435,12 @@ export class ExcaliNoteView extends TextFileView {
 
     this.currentDoc = doc;
     this.isLoaded = true;
+    this.loadedFilePath = targetPath;
     this.refreshLeafHeader();
 
     try {
       const binaryFiles = await this.plugin.assetManager.hydrateBinaryFiles(doc.files);
+      if (expectedGen !== this.loadGeneration) return;
 
       this.unmountReact();
       this.contentEl.empty();
@@ -396,6 +505,9 @@ export class ExcaliNoteView extends TextFileView {
             onRegisterFlush: (fn) => {
               this.flushHandler = fn;
             },
+            onRegisterLiveSnapshot: (getter) => {
+              this.liveSnapshotGetter = getter;
+            },
           })
         )
       );
@@ -412,8 +524,9 @@ export class ExcaliNoteView extends TextFileView {
     if (!this.file) return;
     const sourcePath = this.file.path;
 
+    const prunedFiles = pruneOrphanedBinaryFiles(snapshot.elements, snapshot.files);
     const fileRefs: Record<string, ExcaliNoteFileRef> = {};
-    for (const [id, binary] of Object.entries(snapshot.files)) {
+    for (const [id, binary] of Object.entries(prunedFiles)) {
       if (!binary) continue;
       fileRefs[id] = await this.plugin.assetManager.persistFileDataIfNeeded(
         binary,

@@ -692,3 +692,29 @@ export function parseExcalidrawMd(raw: string, title = "Imported Note"): ParseRe
     };
   }
 }
+
+/**
+ * Prune orphaned `latex_` and `graph_` binary file entries (and unreferenced deleted image files)
+ * that are no longer referenced by any non-deleted scene element.
+ */
+export function pruneOrphanedBinaryFiles<T>(
+  elements: ReadonlyArray<{ isDeleted?: boolean; fileId?: string | null }>,
+  files: Record<string, T>
+): Record<string, T> {
+  const activeFileIds = new Set<string>();
+  for (const el of elements) {
+    if (!el.isDeleted && el.fileId) {
+      activeFileIds.add(el.fileId);
+    }
+  }
+  const pruned: Record<string, T> = {};
+  for (const [id, entry] of Object.entries(files)) {
+    if (!entry) continue;
+    if ((id.startsWith("latex_") || id.startsWith("graph_")) && !activeFileIds.has(id)) {
+      continue;
+    }
+    pruned[id] = entry;
+  }
+  return pruned;
+}
+

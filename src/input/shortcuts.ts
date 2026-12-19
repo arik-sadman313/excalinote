@@ -1,5 +1,7 @@
-import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import { isEditableTarget, isInteractiveUiTarget } from "../core/inputUtils";
+import type { PrimaryToolId } from "../core/toolTypes";
 
 export interface ShortcutHandlers {
   getApi: () => ExcalidrawImperativeAPI | null;
@@ -7,128 +9,167 @@ export interface ShortcutHandlers {
   onRedo: () => void;
   onDeleteSelected: () => void;
   onEscape: () => void;
+  onSelectTool?: (tool: PrimaryToolId) => void;
+  onSelectPenPreset?: (index: number) => void;
   onAdjustPenWidth: (delta: number) => void;
   onCyclePenPreset: (dir: 1 | -1) => void;
   onTempHandStart: () => void;
   onTempHandEnd: () => void;
+  hasOpenOverlay?: () => boolean;
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (target.isContentEditable) return true;
-  return false;
-}
+const SINGLE_KEY_TOOL_MAP: Record<string, PrimaryToolId> = {
+  v: "select",
+  h: "hand",
+  p: "pen",
+  l: "lasso",
+  e: "eraser",
+  t: "text",
+};
 
-export function attachExcaliNoteShortcuts(
-  rootEl: HTMLElement,
+const PEN_NUMBER_KEYS: Record<string, number> = {
+  "1": 0,
+  "2": 1,
+  "3": 2,
+};
+
+// Keys that Excalidraw uses internally for tool switching when container has focus;
+// intercept them when unfocused UI isn't active so React's activeTool never desyncs.
+const EXCALIDRAW_TOOL_KEYS = new Set([
+  "v",
+  "h",
+  "p",
+  "r",
+  "d",
+  "o",
+  "a",
+  "l",
+  "e",
+  "t",
+  "f",
+  "k",
+  "q",
+  "0",
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+]);
+
+/**
+ * Attach keyboard + modifier shortcuts scoped safely around Excalidraw's canvas stage.
+ * - Never steals focus away from `.excalidraw-container` so native Ctrl/Cmd+C/X/V & arrows work.
+ * - Never intercepts wheel scrolling or Ctrl/Cmd+wheel zoom (Excalidraw handles both natively).
+ * - Cleans up Alt/Ctrl drags and temporary Space-hand cleanly on pointercancel and window blur.
+ */
+export function attachShortcuts(
+  _rootEl: HTMLElement,
   stageEl: HTMLElement,
   handlers: ShortcutHandlers
 ): () => void {
   let spaceHeld = false;
-  let zHeld = false;
   let altDragging = false;
   let ctrlDragging = false;
-  let zDragging = false;
-  let dragLastX = 0;
-  let dragLastY = 0;
-  let ctrlDragAccum = 0;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragBaseX = 0;
+  let dragBaseY = 0;
+  let prevX = 0;
+  let prevY = 0;
 
-  // Allow rootEl to receive keyboard events when focused
-  if (!rootEl.hasAttribute("tabindex")) {
-    rootEl.tabIndex = -1;
-  }
+  const resetAllModifiers = () => {
+    altDragging = false;
+    ctrlDragging = false;
+    if (spaceHeld) {
+      spaceHeld = false;
+      handlers.onTempHandEnd();
+    }
+  };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (isEditableTarget(e.target)) return;
-    if (!rootEl.contains(document.activeElement) && document.activeElement !== rootEl) {
-      return;
-    }
-
-    const mod = e.ctrlKey || e.metaKey;
-
-    if (mod && e.key.toLowerCase() === "z") {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.shiftKey) {
-        handlers.onRedo();
-      } else {
-        handlers.onUndo();
-      }
-      return;
-    }
-
-    if (mod && e.key.toLowerCase() === "y") {
-      e.preventDefault();
-      e.stopPropagation();
-      handlers.onRedo();
-      return;
-    }
-
-    if (e.key === "Delete" || e.key === "Backspace") {
-      e.preventDefault();
-      e.stopPropagation();
-      handlers.onDeleteSelected();
+    if (isEditableTarget(e.target)) {
       return;
     }
 
     if (e.key === "Escape") {
-      e.preventDefault();
       handlers.onEscape();
       return;
     }
 
-    if (e.code === "Space" && !e.repeat) {
-      e.preventDefault();
-      spaceHeld = true;
-      handlers.onTempHandStart();
+    if (handlers.hasOpenOverlay?.()) {
       return;
     }
 
-    if (e.key.toLowerCase() === "z" && !mod && !e.altKey && !e.repeat) {
-      zHeld = true;
+    if (e.key === " " && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      if (!spaceHeld) {
+        spaceHeld = true;
+        handlers.onTempHandStart();
+      }
+      return;
+    }
+
+    if ((e.key === "Delete" || e.key === "Backspace") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const api = handlers.getApi();
+      const selectedIds = api?.getAppState().selectedElementIds ?? {};
+      if (Object.values(selectedIds).some(Boolean)) {
+        e.preventDefault();
+        e.stopPropagation();
+        handlers.onDeleteSelected();
+      }
+      return;
+    }
+
+    // Intercept bare single-key tool shortcuts before Excalidraw switches tools behind React.
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1) {
+      const lower = e.key.toLowerCase();
+      if (EXCALIDRAW_TOOL_KEYS.has(lower)) {
+        e.preventDefault();
+        e.stopPropagation();
+        const presetIdx = PEN_NUMBER_KEYS[lower];
+        if (presetIdx !== undefined && handlers.onSelectPenPreset) {
+          handlers.onSelectPenPreset(presetIdx);
+          return;
+        }
+        const mapped = SINGLE_KEY_TOOL_MAP[lower];
+        if (mapped) {
+          handlers.onSelectTool?.(mapped);
+        }
+      }
     }
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
-    if (e.code === "Space" && spaceHeld) {
+    if (e.key === " " && spaceHeld) {
       spaceHeld = false;
       handlers.onTempHandEnd();
     }
-    if (e.key.toLowerCase() === "z") {
-      zHeld = false;
-      zDragging = false;
-    }
   };
 
-  const onPointerDown = (e: PointerEvent) => {
-    // Ensure rootEl gets keyboard focus on canvas interaction
-    if (!isEditableTarget(e.target)) {
-      rootEl.focus({ preventScroll: true });
-    }
+  const onPointerDownCapture = (e: PointerEvent) => {
+    if (isInteractiveUiTarget(e.target)) return;
 
-    if (e.altKey && e.button === 0) {
+    if (e.altKey && e.button === 0 && !e.ctrlKey && !e.metaKey) {
       altDragging = true;
-      dragLastY = e.clientY;
+      prevX = e.clientX;
+      prevY = e.clientY;
       e.preventDefault();
       e.stopPropagation();
       return;
     }
 
-    if ((e.ctrlKey || e.metaKey) && e.button === 0 && !e.shiftKey) {
+    if ((e.ctrlKey || e.metaKey) && e.button === 0 && !e.altKey) {
+      const rect = stageEl.getBoundingClientRect();
       ctrlDragging = true;
-      dragLastX = e.clientX;
-      ctrlDragAccum = 0;
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-
-    if (zHeld && e.button === 0) {
-      zDragging = true;
-      dragLastX = e.clientX;
-      dragLastY = e.clientY;
+      dragStartX = e.clientX - rect.left;
+      dragStartY = e.clientY - rect.top;
+      dragBaseX = dragStartX;
+      dragBaseY = dragStartY;
       e.preventDefault();
       e.stopPropagation();
     }
@@ -136,120 +177,112 @@ export function attachExcaliNoteShortcuts(
 
   const onPointerMove = (e: PointerEvent) => {
     if (altDragging) {
-      const dy = dragLastY - e.clientY;
-      dragLastY = e.clientY;
-      if (Math.abs(dy) >= 2) {
-        handlers.onAdjustPenWidth(dy * 0.08);
-      }
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-
-    if (ctrlDragging) {
-      const dx = e.clientX - dragLastX;
-      dragLastX = e.clientX;
-      ctrlDragAccum += dx;
-      if (Math.abs(ctrlDragAccum) >= 36) {
-        handlers.onCyclePenPreset(ctrlDragAccum > 0 ? 1 : -1);
-        ctrlDragAccum = 0;
-      }
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-
-    if (zDragging) {
-      const dy = dragLastY - e.clientY;
-      dragLastY = e.clientY;
       const api = handlers.getApi();
-      if (api && Math.abs(dy) > 0) {
-        const rect = stageEl.getBoundingClientRect();
+      if (api) {
         const st = api.getAppState();
-        const oldZoom = st.zoom.value;
-        const factor = Math.exp(dy * 0.008);
-        const nextZoom = Math.max(0.1, Math.min(8, oldZoom * factor));
-        const vx = dragLastX - rect.left;
-        const vy = e.clientY - rect.top;
-        const sceneX = vx / oldZoom - st.scrollX;
-        const sceneY = vy / oldZoom - st.scrollY;
+        const zoom = st.zoom?.value || 1;
+        const dx = e.clientX - prevX;
+        const dy = e.clientY - prevY;
+        prevX = e.clientX;
+        prevY = e.clientY;
         api.updateScene({
           appState: {
-            zoom: { value: nextZoom as AppState["zoom"]["value"] },
-            scrollX: vx / nextZoom - sceneX,
-            scrollY: vy / nextZoom - sceneY,
+            scrollX: st.scrollX + dx / zoom,
+            scrollY: st.scrollY + dy / zoom,
+            shouldCacheIgnoreZoom: true,
           },
           captureUpdate: CaptureUpdateAction.NEVER,
         });
       }
+      return;
+    }
+
+    if (ctrlDragging) {
+      const rect = stageEl.getBoundingClientRect();
+      dragBaseX = e.clientX - rect.left;
+      dragBaseY = e.clientY - rect.top;
+    }
+  };
+
+  const finishDrag = () => {
+    if (altDragging) {
+      altDragging = false;
+      const api = handlers.getApi();
+      if (api?.getAppState().shouldCacheIgnoreZoom) {
+        api.updateScene({
+          appState: { shouldCacheIgnoreZoom: false },
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      }
+    }
+
+    if (ctrlDragging) {
+      ctrlDragging = false;
+      const api = handlers.getApi();
+      if (api) {
+        const st = api.getAppState();
+        const zoom = st.zoom?.value || 1;
+        const x1 = (Math.min(dragStartX, dragBaseX) / zoom) - st.scrollX;
+        const y1 = (Math.min(dragStartY, dragBaseY) / zoom) - st.scrollY;
+        const x2 = (Math.max(dragStartX, dragBaseX) / zoom) - st.scrollX;
+        const y2 = (Math.max(dragStartY, dragBaseY) / zoom) - st.scrollY;
+        if (Math.abs(x2 - x1) > 4 || Math.abs(y2 - y1) > 4) {
+          const selectedElementIds: Record<string, true> = {};
+          for (const el of api.getSceneElements()) {
+            if (
+              el.x + el.width >= x1 &&
+              el.x <= x2 &&
+              el.y + el.height >= y1 &&
+              el.y <= y2
+            ) {
+              selectedElementIds[el.id] = true;
+            }
+          }
+          api.updateScene({
+            appState: { selectedElementIds },
+            captureUpdate: CaptureUpdateAction.NEVER,
+          });
+        }
+      }
+    }
+  };
+
+  const onWheel = (e: WheelEvent) => {
+    if (isInteractiveUiTarget(e.target)) return;
+    if (e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       e.stopPropagation();
+      handlers.onAdjustPenWidth(e.deltaY < 0 ? 0.4 : -0.4);
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      handlers.onCyclePenPreset(e.deltaY < 0 ? -1 : 1);
     }
   };
 
-  const onPointerUp = () => {
-    altDragging = false;
-    ctrlDragging = false;
-    zDragging = false;
-  };
-
-  const handleWheelShortcut = (e: WheelEvent): boolean => {
-    if (e.altKey) {
-      const dir = e.deltaY < 0 ? 0.5 : -0.5;
-      handlers.onAdjustPenWidth(dir);
-      return true;
-    }
-    if (e.ctrlKey || e.metaKey) {
-      // Allow Z+wheel or Ctrl+drag; wait: Ctrl+wheel is standard browser/Excalidraw pinch-zoom!
-      // Only cycle presets on Ctrl+Shift+wheel or horizontal Ctrl+wheel if Z is not held
-      if (e.shiftKey) {
-        handlers.onCyclePenPreset(e.deltaY > 0 ? 1 : -1);
-        return true;
-      }
-      return false;
-    }
-    if (zHeld) {
-      const api = handlers.getApi();
-      if (!api) return false;
-      const rect = stageEl.getBoundingClientRect();
-      const st = api.getAppState();
-      const oldZoom = st.zoom.value;
-      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-      const nextZoom = Math.max(0.1, Math.min(8, oldZoom * factor));
-      const vx = e.clientX - rect.left;
-      const vy = e.clientY - rect.top;
-      const sceneX = vx / oldZoom - st.scrollX;
-      const sceneY = vy / oldZoom - st.scrollY;
-      api.updateScene({
-        appState: {
-          zoom: { value: nextZoom as AppState["zoom"]["value"] },
-          scrollX: vx / nextZoom - sceneX,
-          scrollY: vy / nextZoom - sceneY,
-        },
-        captureUpdate: CaptureUpdateAction.NEVER,
-      });
-      return true;
-    }
-    return false;
-  };
-
-  rootEl.addEventListener("keydown", onKeyDown);
-  rootEl.addEventListener("keyup", onKeyUp);
-  stageEl.addEventListener("pointerdown", onPointerDown, true);
-  window.addEventListener("pointermove", onPointerMove, true);
-  window.addEventListener("pointerup", onPointerUp, true);
-
-  // Store wheel handler on stageEl symbol or return combined cleanup
-  (stageEl as unknown as { __enWheelShortcut?: (e: WheelEvent) => boolean }).__enWheelShortcut =
-    handleWheelShortcut;
+  // Capture on window/stage without calling rootEl.focus() so Excalidraw keeps focus.
+  stageEl.addEventListener("keydown", onKeyDown, { capture: true });
+  window.addEventListener("keydown", onKeyDown, { capture: true });
+  window.addEventListener("keyup", onKeyUp);
+  stageEl.addEventListener("pointerdown", onPointerDownCapture, { capture: true });
+  window.addEventListener("pointermove", onPointerMove, { passive: true });
+  window.addEventListener("pointerup", finishDrag);
+  window.addEventListener("pointercancel", resetAllModifiers);
+  stageEl.addEventListener("wheel", onWheel, { passive: false, capture: true });
+  window.addEventListener("blur", resetAllModifiers);
 
   return () => {
-    rootEl.removeEventListener("keydown", onKeyDown);
-    rootEl.removeEventListener("keyup", onKeyUp);
-    stageEl.removeEventListener("pointerdown", onPointerDown, true);
-    window.removeEventListener("pointermove", onPointerMove, true);
-    window.removeEventListener("pointerup", onPointerUp, true);
-    delete (stageEl as unknown as { __enWheelShortcut?: (e: WheelEvent) => boolean })
-      .__enWheelShortcut;
+    stageEl.removeEventListener("keydown", onKeyDown, { capture: true });
+    window.removeEventListener("keydown", onKeyDown, { capture: true });
+    window.removeEventListener("keyup", onKeyUp);
+    stageEl.removeEventListener("pointerdown", onPointerDownCapture, { capture: true });
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", finishDrag);
+    window.removeEventListener("pointercancel", resetAllModifiers);
+    stageEl.removeEventListener("wheel", onWheel, { capture: true });
+    window.removeEventListener("blur", resetAllModifiers);
+    resetAllModifiers();
   };
 }

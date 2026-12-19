@@ -56,6 +56,8 @@ interface TextEditorPopoverProps {
   initialColor: string;
   screenX: number;
   screenY: number;
+  containerWidth?: number;
+  containerHeight?: number;
   onCommit: (payload: {
     text: string;
     fontSize: number;
@@ -72,6 +74,8 @@ export const TextEditorPopover: React.FC<TextEditorPopoverProps> = ({
   initialColor,
   screenX,
   screenY,
+  containerWidth,
+  containerHeight,
   onCommit,
   onCancel,
 }) => {
@@ -114,7 +118,9 @@ export const TextEditorPopover: React.FC<TextEditorPopoverProps> = ({
     typeof window !== "undefined"
       ? window.visualViewport?.height ?? window.innerHeight
       : 768;
-  const pos = clampPopoverPosition(screenX, screenY, 320, 270, vw, vh, 54, 16);
+  const boundsW = containerWidth ? Math.min(containerWidth, vw) : vw;
+  const boundsH = containerHeight ? Math.min(containerHeight, vh) : vh;
+  const pos = clampPopoverPosition(screenX, screenY, 320, 270, boundsW, boundsH, 54, 16);
 
   return (
     <div
@@ -125,7 +131,15 @@ export const TextEditorPopover: React.FC<TextEditorPopoverProps> = ({
         maxHeight: `${pos.maxHeight}px`,
       }}
       onPointerDown={(e) => e.stopPropagation()}
-      onKeyDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          onCancel();
+          return;
+        }
+        e.stopPropagation();
+      }}
     >
       <div className="en-popover-header">
         <span>Text Note</span>

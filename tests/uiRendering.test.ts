@@ -41,6 +41,7 @@ describe("0.1.2 UI Rendering, Theme Fidelity & Clean Hydration", () => {
         penPresets: DEFAULT_PEN_PRESETS,
         activePenIndex: 0,
         onSelectPenPreset: vi.fn(),
+        cadBetaEnabled: true,
         geometryOpen: true,
         onToggleGeometry: vi.fn(),
         onOpenGraphModal: vi.fn(),

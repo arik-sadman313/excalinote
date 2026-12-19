@@ -153,20 +153,20 @@ describe("0.1.3 Fixes: Popovers, Touch Panning, Scrollbars, Autosave & Tab Title
       }
     });
 
-    const cancelDot = vi.fn();
+    const onUndo = vi.fn();
+    const onRedo = vi.fn();
     let stylusOnly = true;
     const detach = attachInputRouter(host, {
       getApi: () => fakeApi,
       isStylusOnly: () => stylusOnly,
       touchPansInStylusOnly: () => true,
       allowTwoFingerInStylusOnly: () => true,
-      onUndo: vi.fn(),
-      onRedo: vi.fn(),
+      onUndo,
+      onRedo,
       onBarrelToggleEraser: vi.fn(),
-      onCancelAccidentalTouchDot: cancelDot,
     });
 
-    // In Stylus Only mode: 1-finger touch pans scrollX/scrollY without reaching Excalidraw child
+    // In Stylus Only mode: 1-finger touch pans scrollX/scrollY cleanly without breaking multi-touch observation
     child.dispatchEvent(
       makePointerEvent("pointerdown", {
         pointerId: 1,
@@ -175,7 +175,7 @@ describe("0.1.3 Fixes: Popovers, Touch Panning, Scrollbars, Autosave & Tab Title
         clientY: 400,
       })
     );
-    child.dispatchEvent(
+    window.dispatchEvent(
       makePointerEvent("pointermove", {
         pointerId: 1,
         pointerType: "touch",
@@ -183,7 +183,7 @@ describe("0.1.3 Fixes: Popovers, Touch Panning, Scrollbars, Autosave & Tab Title
         clientY: 360,
       })
     );
-    child.dispatchEvent(
+    window.dispatchEvent(
       makePointerEvent("pointerup", {
         pointerId: 1,
         pointerType: "touch",
@@ -192,7 +192,7 @@ describe("0.1.3 Fixes: Popovers, Touch Panning, Scrollbars, Autosave & Tab Title
       })
     );
 
-    expect(childSawTouch).toBe(false);
+    expect(childSawTouch).toBe(true); // Finger 1 still reaches Excalidraw so 2-finger pinch works seamlessly
     expect(updateScene).toHaveBeenCalled();
     expect(scrollX).toBeCloseTo(120, 4); // +40 / zoom 2
     expect(scrollY).toBeCloseTo(180, 4); // -40 / zoom 2
@@ -208,7 +208,7 @@ describe("0.1.3 Fixes: Popovers, Touch Panning, Scrollbars, Autosave & Tab Title
     );
     expect(childSawPen).toBe(true);
 
-    // Non-Stylus Only: quick 2nd finger cancels accidental brief touch dot before pinch
+    // Passive 2-finger quick tap triggers onUndo without blocking Excalidraw multi-touch
     stylusOnly = false;
     child.dispatchEvent(
       makePointerEvent("pointerdown", {
@@ -226,7 +226,13 @@ describe("0.1.3 Fixes: Popovers, Touch Panning, Scrollbars, Autosave & Tab Title
         clientY: 140,
       })
     );
-    expect(cancelDot).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(
+      makePointerEvent("pointerup", { pointerId: 10, pointerType: "touch", clientX: 100, clientY: 100 })
+    );
+    window.dispatchEvent(
+      makePointerEvent("pointerup", { pointerId: 11, pointerType: "touch", clientX: 220, clientY: 140 })
+    );
+    expect(onUndo).toHaveBeenCalledTimes(1);
 
     detach();
     host.remove();

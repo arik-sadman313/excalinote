@@ -20,6 +20,8 @@ interface LatexPopoverProps {
   initialFontSize: number;
   screenX: number;
   screenY: number;
+  containerWidth?: number;
+  containerHeight?: number;
   onConfirm: (payload: { tex: string; color: string; fontSize: number }) => void;
   onCancel: () => void;
 }
@@ -30,6 +32,8 @@ export const LatexPopover: React.FC<LatexPopoverProps> = ({
   initialFontSize,
   screenX,
   screenY,
+  containerWidth,
+  containerHeight,
   onConfirm,
   onCancel,
 }) => {
@@ -99,7 +103,9 @@ export const LatexPopover: React.FC<LatexPopoverProps> = ({
     typeof window !== "undefined"
       ? window.visualViewport?.height ?? window.innerHeight
       : 768;
-  const pos = clampPopoverPosition(screenX, screenY, 370, 360, vw, vh, 54, 16);
+  const boundsW = containerWidth ? Math.min(containerWidth, vw) : vw;
+  const boundsH = containerHeight ? Math.min(containerHeight, vh) : vh;
+  const pos = clampPopoverPosition(screenX, screenY, 370, 360, boundsW, boundsH, 54, 16);
 
   return (
     <div
@@ -110,7 +116,15 @@ export const LatexPopover: React.FC<LatexPopoverProps> = ({
         maxHeight: `${pos.maxHeight}px`,
       }}
       onPointerDown={(e) => e.stopPropagation()}
-      onKeyDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          onCancel();
+          return;
+        }
+        e.stopPropagation();
+      }}
     >
       <div className="en-popover-header">
         <span>LaTeX Equation</span>

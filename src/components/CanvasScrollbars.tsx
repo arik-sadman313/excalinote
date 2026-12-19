@@ -8,24 +8,30 @@ import {
   scrollbarThumbDeltaToScroll,
   scrollbarTrackClickToScroll,
 } from "../core/scrollbars";
+import { useOptionalViewportValue, type ViewportStore } from "../hooks/useViewportStore";
 
 interface CanvasScrollbarsProps {
   elements: readonly ExcalidrawElement[];
   pageConfig: ExcaliNotePageConfig;
-  viewport: ViewportTransformState;
+  viewport?: ViewportTransformState;
+  viewportStore?: ViewportStore;
   stageWidth: number;
   stageHeight: number;
   onScrollTo: (nextScrollX: number, nextScrollY: number) => void;
 }
 
+const DEFAULT_VP: ViewportTransformState = { scrollX: 0, scrollY: 0, zoom: 1 };
+
 export const CanvasScrollbars: React.FC<CanvasScrollbarsProps> = ({
   elements,
   pageConfig,
-  viewport,
+  viewport: viewportProp,
+  viewportStore,
   stageWidth,
   stageHeight,
   onScrollTo,
 }) => {
+  const viewport = useOptionalViewportValue(viewportStore, viewportProp ?? DEFAULT_VP);
   const [draggingAxis, setDraggingAxis] = useState<"v" | "h" | null>(null);
   const dragRef = useRef<{
     axis: "v" | "h";

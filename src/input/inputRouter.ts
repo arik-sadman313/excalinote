@@ -1,19 +1,23 @@
-import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { isInteractiveUiTarget } from "../core/inputUtils";
 
 export interface InputRouterCallbacks {
   getApi: () => ExcalidrawImperativeAPI | null;
   isStylusOnly: () => boolean;
   touchPansInStylusOnly?: () => boolean;
-  allowTwoFingerInStylusOnly: () => boolean;
+  allowTwoFingerInStylusOnly?: () => boolean;
+  barrelButtonToggle?: () => boolean;
+  twoFingerTapUndo?: () => boolean;
+  threeFingerTapRedo?: () => boolean;
+  hasBlockingPopover?: () => boolean;
+  onDismissPopover?: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onBarrelToggleEraser: () => void;
-  onCancelAccidentalTouchDot?: (firstTouchStartMs: number) => void;
-  onWheelAdjust?: (e: WheelEvent) => boolean;
 }
 
-interface ActiveTouch {
+interface TouchPoint {
   id: number;
   startX: number;
   startY: number;
@@ -24,275 +28,252 @@ interface ActiveTouch {
   startTime: number;
 }
 
-const INTERACTIVE_UI_SELECTOR =
-  ".en-popover, .en-toolbar-dock, .en-modal-backdrop, .en-file-drawer, .en-zoom-wrap, .en-page-strip, .en-scrollbar, .en-selection-bar, .en-lock-badge";
-
-export function isInteractiveUiTarget(target: EventTarget | null): boolean {
-  if (!target || typeof (target as Element).closest !== "function") return false;
-  return Boolean((target as Element).closest(INTERACTIVE_UI_SELECTOR));
+interface TapGroupState {
+  active: boolean;
+  cancelled: boolean;
+  maxTouches: number;
+  startTime: number;
+  maxDisplacement: number;
+  startedWithBlockingPopover: boolean;
 }
 
+const TAP_MAX_DURATION_MS = 240;
+const TAP_MAX_DISPLACEMENT_PX = 12;
+const PAN_START_THRESHOLD_PX = 2;
+
+/**
+ * Attach a thin, conflict-free pointer observer to the Excalidraw canvas stage.
+ * - Never handles 2-finger pinch-zoom or wheel scrolling (delegated natively to Excalidraw).
+ * - Dismisses open floating popovers on outside canvas tap without dropping stray dots.
+ * - Implements 1-finger touch pan in Stylus Only mode without breaking 2-finger transitions.
+ * - Observes passive 2-finger Undo / 3-finger Redo quick taps without stopping propagation.
+ */
 export function attachInputRouter(
   stageEl: HTMLElement,
   callbacks: InputRouterCallbacks
 ): () => void {
-  const activeTouches = new Map<number, ActiveTouch>();
-  let maxConcurrentTouches = 0;
-  let tapMovedTooMuch = false;
-  let firstTouchStartTime = 0;
-  let gestureActive = false;
-  let gestureZoomed = false;
-  let singleFingerPanActive = false;
-  let lastCenter: { x: number; y: number } | null = null;
-  let lastDist: number | null = null;
-  let lastBarrelToggleAt = 0;
+  const activeTouches = new Map<number, TouchPoint>();
+  let tapGroup: TapGroupState = {
+    active: false,
+    cancelled: false,
+    maxTouches: 0,
+    startTime: 0,
+    maxDisplacement: 0,
+    startedWithBlockingPopover: false,
+  };
 
-  const isMultiTouchGesture = () => activeTouches.size >= 2;
-  const shouldTouchPanInStylusOnly = () =>
-    callbacks.touchPansInStylusOnly ? callbacks.touchPansInStylusOnly() : true;
+  let panPointerId: number | null = null;
+  let isOneFingerPanning = false;
+  let lastBarrelDownTime = 0;
 
-  const resetAllTouches = () => {
+  const stopOneFingerPan = () => {
+    const wasPanning = isOneFingerPanning;
+    panPointerId = null;
+    isOneFingerPanning = false;
+    if (!wasPanning) return;
+    const api = callbacks.getApi();
+    if (!api) return;
+    const st = api.getAppState();
+    if (st.shouldCacheIgnoreZoom) {
+      api.updateScene({
+        appState: { shouldCacheIgnoreZoom: false },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    }
+  };
+
+  const resetAll = () => {
     activeTouches.clear();
-    maxConcurrentTouches = 0;
-    tapMovedTooMuch = false;
-    firstTouchStartTime = 0;
-    gestureActive = false;
-    gestureZoomed = false;
-    singleFingerPanActive = false;
-    lastCenter = null;
-    lastDist = null;
+    tapGroup.active = false;
+    tapGroup.cancelled = false;
+    stopOneFingerPan();
   };
 
   const onPointerDownCapture = (e: PointerEvent) => {
-    if (isInteractiveUiTarget(e.target)) return;
+    if (isInteractiveUiTarget(e.target)) {
+      return;
+    }
 
+    // Outside canvas tap dismisses floating popovers without letting Excalidraw drop a dot.
+    // Docked FileDrawer returns hasBlockingPopover() === false so desktop workflows stay unblocked.
+    if (callbacks.hasBlockingPopover?.()) {
+      callbacks.onDismissPopover?.();
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+
+    // Apple Pencil / S-Pen barrel or eraser-end toggle
     if (e.pointerType === "pen") {
-      // Apple Pencil / S-Pen eraser end (button 5 / buttons 32) or barrel secondary button
-      if (e.button === 5 || (e.buttons & 32) !== 0 || e.button === 2) {
-        const now = performance.now();
-        if (now - lastBarrelToggleAt > 220) {
-          lastBarrelToggleAt = now;
+      const barrelEnabled = callbacks.barrelButtonToggle?.() ?? true;
+      if (barrelEnabled && ((e.buttons & 32) !== 0 || e.button === 5)) {
+        const now = Date.now();
+        if (now - lastBarrelDownTime > 120) {
+          lastBarrelDownTime = now;
           callbacks.onBarrelToggleEraser();
         }
       }
       return;
     }
 
-    if (e.pointerType === "touch") {
-      const now = performance.now();
-      activeTouches.set(e.pointerId, {
-        id: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        prevX: e.clientX,
-        prevY: e.clientY,
-        x: e.clientX,
-        y: e.clientY,
+    if (e.pointerType !== "touch") {
+      return;
+    }
+
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    activeTouches.set(e.pointerId, {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      prevX: e.clientX,
+      prevY: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      startTime: now,
+    });
+
+    if (activeTouches.size === 1) {
+      tapGroup = {
+        active: true,
+        cancelled: false,
+        maxTouches: 1,
         startTime: now,
-      });
-      maxConcurrentTouches = Math.max(maxConcurrentTouches, activeTouches.size);
-      if (activeTouches.size === 1) {
-        tapMovedTooMuch = false;
-        gestureZoomed = false;
-        firstTouchStartTime = now;
-      }
+        maxDisplacement: 0,
+        startedWithBlockingPopover: Boolean(callbacks.hasBlockingPopover?.()),
+      };
 
-      if (callbacks.isStylusOnly()) {
-        if (activeTouches.size === 1) {
-          // Reject single-finger ink; optionally enable crisp 1-finger touch pan/scroll
-          singleFingerPanActive = shouldTouchPanInStylusOnly();
-          e.stopPropagation();
-          e.preventDefault();
-          return;
-        }
-        if (!callbacks.allowTwoFingerInStylusOnly()) {
-          singleFingerPanActive = false;
-          e.stopPropagation();
-          e.preventDefault();
-          return;
-        }
-      } else if (activeTouches.size === 2 && now - firstTouchStartTime < 160) {
-        // Cancel accidental brief touch dot if a 2nd finger lands quickly for pinch/pan
-        callbacks.onCancelAccidentalTouchDot?.(firstTouchStartTime);
+      // Candidate for 1-finger touch pan in Stylus Only mode.
+      // Intentionally do NOT call stopPropagation() so Excalidraw sees finger 1
+      // if a 2nd finger lands right after for native pinch-zoom.
+      const touchPans = callbacks.touchPansInStylusOnly?.() ?? true;
+      if (callbacks.isStylusOnly() && touchPans) {
+        panPointerId = e.pointerId;
+        isOneFingerPanning = false;
       }
-
-      if (activeTouches.size >= 2) {
-        singleFingerPanActive = false;
-        const pts = Array.from(activeTouches.values());
-        lastCenter = {
-          x: (pts[0].x + pts[1].x) / 2,
-          y: (pts[0].y + pts[1].y) / 2,
-        };
-        lastDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-        gestureActive = true;
-        // Prevent Excalidraw from treating additional finger as ink
-        e.stopPropagation();
-        e.preventDefault();
+    } else {
+      // Multi-touch started: hand off completely to Excalidraw native pinch-zoom/pan.
+      if (activeTouches.size > tapGroup.maxTouches) {
+        tapGroup.maxTouches = activeTouches.size;
       }
+      stopOneFingerPan();
     }
   };
 
-  const onPointerMoveCapture = (e: PointerEvent) => {
+  const onPointerMove = (e: PointerEvent) => {
     if (e.pointerType !== "touch") return;
-    const entry = activeTouches.get(e.pointerId);
-    if (!entry) return;
+    const pt = activeTouches.get(e.pointerId);
+    if (!pt) return;
 
-    const dx = e.clientX - entry.prevX;
-    const dy = e.clientY - entry.prevY;
-    entry.prevX = entry.x;
-    entry.prevY = entry.y;
-    entry.x = e.clientX;
-    entry.y = e.clientY;
-    if (Math.hypot(entry.x - entry.startX, entry.y - entry.startY) > 14) {
-      tapMovedTooMuch = true;
+    pt.prevX = pt.x;
+    pt.prevY = pt.y;
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+
+    const totalDisp = Math.hypot(pt.x - pt.startX, pt.y - pt.startY);
+    if (totalDisp > tapGroup.maxDisplacement) {
+      tapGroup.maxDisplacement = totalDisp;
     }
 
-    if (callbacks.isStylusOnly() && activeTouches.size === 1) {
-      if (singleFingerPanActive && (Math.abs(dx) > 0 || Math.abs(dy) > 0)) {
+    // Strictly single-finger pan in Stylus Only mode. Never hijack >= 2 fingers.
+    const touchPans = callbacks.touchPansInStylusOnly?.() ?? true;
+    if (
+      activeTouches.size === 1 &&
+      panPointerId === e.pointerId &&
+      callbacks.isStylusOnly() &&
+      touchPans &&
+      !callbacks.hasBlockingPopover?.()
+    ) {
+      if (!isOneFingerPanning && totalDisp >= PAN_START_THRESHOLD_PX) {
+        isOneFingerPanning = true;
+      }
+      if (isOneFingerPanning) {
+        const dx = pt.x - pt.prevX;
+        const dy = pt.y - pt.prevY;
         const api = callbacks.getApi();
-        if (api) {
+        if (api && (dx !== 0 || dy !== 0)) {
           const st = api.getAppState();
-          const zoom = Math.max(0.1, st.zoom.value || 1);
+          const zoom = st.zoom?.value || 1;
           api.updateScene({
             appState: {
               scrollX: st.scrollX + dx / zoom,
               scrollY: st.scrollY + dy / zoom,
+              selectionElement: null,
+              shouldCacheIgnoreZoom: true,
             },
             captureUpdate: CaptureUpdateAction.NEVER,
           });
         }
       }
-      e.stopPropagation();
-      e.preventDefault();
-      return;
-    }
-
-    if (isMultiTouchGesture() && activeTouches.size >= 2) {
-      const allow = !callbacks.isStylusOnly() || callbacks.allowTwoFingerInStylusOnly();
-      if (!allow) return;
-
-      const pts = Array.from(activeTouches.values());
-      const cx = (pts[0].x + pts[1].x) / 2;
-      const cy = (pts[0].y + pts[1].y) / 2;
-      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-
-      const api = callbacks.getApi();
-      if (api && lastCenter && lastDist && lastDist > 10 && dist > 10) {
-        const rect = stageEl.getBoundingClientRect();
-        const st = api.getAppState();
-        const oldZoom = st.zoom.value;
-        const scaleFactor = dist / lastDist;
-        if (Math.abs(scaleFactor - 1) > 0.015) {
-          gestureZoomed = true;
-        }
-        const nextZoom = Math.max(0.1, Math.min(8, oldZoom * scaleFactor));
-
-        const vx = cx - rect.left;
-        const vy = cy - rect.top;
-        const prevVx = lastCenter.x - rect.left;
-        const prevVy = lastCenter.y - rect.top;
-
-        // Scene coordinate under previous center stays under new center
-        const sceneX = prevVx / oldZoom - st.scrollX;
-        const sceneY = prevVy / oldZoom - st.scrollY;
-        const nextScrollX = vx / nextZoom - sceneX;
-        const nextScrollY = vy / nextZoom - sceneY;
-
-        api.updateScene({
-          appState: {
-            zoom: { value: nextZoom as AppState["zoom"]["value"] },
-            scrollX: nextScrollX,
-            scrollY: nextScrollY,
-          },
-          captureUpdate: CaptureUpdateAction.NEVER,
-        });
-      }
-
-      lastCenter = { x: cx, y: cy };
-      lastDist = dist;
-      e.stopPropagation();
-      e.preventDefault();
+    } else if (activeTouches.size >= 2) {
+      stopOneFingerPan();
     }
   };
 
-  const onPointerUpOrCancelCapture = (e: PointerEvent) => {
+  const finishTouchPointer = (e: PointerEvent, isCancel: boolean) => {
     if (e.pointerType !== "touch") return;
-    const entry = activeTouches.get(e.pointerId);
-    const now = performance.now();
-    activeTouches.delete(e.pointerId);
 
-    if (activeTouches.size < 2) {
-      gestureActive = false;
-      lastCenter = null;
-      lastDist = null;
+    if (panPointerId === e.pointerId) {
+      stopOneFingerPan();
     }
 
+    if (isCancel) {
+      tapGroup.cancelled = true;
+    }
+
+    activeTouches.delete(e.pointerId);
+
     if (activeTouches.size === 0) {
-      singleFingerPanActive = false;
-      const tapStart = firstTouchStartTime || entry?.startTime || now;
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const duration = now - tapGroup.startTime;
+      const undoEnabled = callbacks.twoFingerTapUndo?.() ?? true;
+      const redoEnabled = callbacks.threeFingerTapRedo?.() ?? true;
+
       if (
-        entry &&
-        !tapMovedTooMuch &&
-        !gestureZoomed &&
-        now - tapStart < 260
+        tapGroup.active &&
+        !tapGroup.cancelled &&
+        !tapGroup.startedWithBlockingPopover &&
+        !callbacks.hasBlockingPopover?.() &&
+        duration <= TAP_MAX_DURATION_MS &&
+        tapGroup.maxDisplacement <= TAP_MAX_DISPLACEMENT_PX
       ) {
-        if (maxConcurrentTouches === 2) {
+        if (tapGroup.maxTouches === 2 && undoEnabled) {
           callbacks.onUndo();
-        } else if (maxConcurrentTouches === 3) {
+        } else if (tapGroup.maxTouches === 3 && redoEnabled) {
           callbacks.onRedo();
         }
       }
-      maxConcurrentTouches = 0;
-      tapMovedTooMuch = false;
-      gestureZoomed = false;
-      firstTouchStartTime = 0;
+
+      tapGroup.active = false;
+      tapGroup.cancelled = false;
+      tapGroup.maxTouches = 0;
     }
   };
 
-  const onTouchMovePreventOverscroll = (e: TouchEvent) => {
-    // Only prevent iOS/Android bounce when touching the drawing canvas itself
-    if (isInteractiveUiTarget(e.target)) return;
-    if (e.touches.length >= 1) {
-      e.preventDefault();
-    }
-  };
-
-  const onWheel = (e: WheelEvent) => {
-    if (isInteractiveUiTarget(e.target)) return;
-    if (callbacks.onWheelAdjust?.(e)) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-
+  const onPointerUp = (e: PointerEvent) => finishTouchPointer(e, false);
+  const onPointerCancel = (e: PointerEvent) => finishTouchPointer(e, true);
+  const onLostPointerCapture = (e: PointerEvent) => finishTouchPointer(e, true);
   const onVisibilityChange = () => {
-    if (document.visibilityState === "hidden") {
-      resetAllTouches();
+    if (typeof document !== "undefined" && document.hidden) {
+      resetAll();
     }
   };
 
-  stageEl.addEventListener("pointerdown", onPointerDownCapture, true);
-  stageEl.addEventListener("pointermove", onPointerMoveCapture, true);
-  stageEl.addEventListener("pointerup", onPointerUpOrCancelCapture, true);
-  stageEl.addEventListener("pointercancel", onPointerUpOrCancelCapture, true);
-  stageEl.addEventListener("lostpointercapture", onPointerUpOrCancelCapture, true);
-  stageEl.addEventListener("touchmove", onTouchMovePreventOverscroll, { passive: false });
-  stageEl.addEventListener("wheel", onWheel, { passive: false, capture: true });
-  window.addEventListener("blur", resetAllTouches);
+  stageEl.addEventListener("pointerdown", onPointerDownCapture, { capture: true });
+  window.addEventListener("pointermove", onPointerMove, { passive: true });
+  window.addEventListener("pointerup", onPointerUp, { passive: true });
+  window.addEventListener("pointercancel", onPointerCancel, { passive: true });
+  stageEl.addEventListener("lostpointercapture", onLostPointerCapture);
+  window.addEventListener("blur", resetAll);
   document.addEventListener("visibilitychange", onVisibilityChange);
 
-  void gestureActive;
-
   return () => {
-    stageEl.removeEventListener("pointerdown", onPointerDownCapture, true);
-    stageEl.removeEventListener("pointermove", onPointerMoveCapture, true);
-    stageEl.removeEventListener("pointerup", onPointerUpOrCancelCapture, true);
-    stageEl.removeEventListener("pointercancel", onPointerUpOrCancelCapture, true);
-    stageEl.removeEventListener("lostpointercapture", onPointerUpOrCancelCapture, true);
-    stageEl.removeEventListener("touchmove", onTouchMovePreventOverscroll);
-    stageEl.removeEventListener("wheel", onWheel, true);
-    window.removeEventListener("blur", resetAllTouches);
+    stageEl.removeEventListener("pointerdown", onPointerDownCapture, { capture: true });
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerCancel);
+    stageEl.removeEventListener("lostpointercapture", onLostPointerCapture);
+    window.removeEventListener("blur", resetAll);
     document.removeEventListener("visibilitychange", onVisibilityChange);
-    activeTouches.clear();
+    resetAll();
   };
 }

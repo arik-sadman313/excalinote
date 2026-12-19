@@ -1,6 +1,6 @@
 {
   "name": "excalinote",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "Standalone cross-device handwritten note-taking and CAD drafting plugin for Obsidian",
   "main": "main.js",
   "scripts": {

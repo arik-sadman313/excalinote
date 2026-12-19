@@ -73,17 +73,20 @@
 .excalinote-root .excalidraw .HelpDialog,
 .excalinote-root .excalidraw .welcome-screen-center,
 .excalinote-root .excalidraw .welcome-screen-decor,
-.excalinote-root .excalidraw .App-bottom-bar,
 .excalinote-root .excalidraw .Island.App-menu__left,
 .excalinote-root .excalidraw .layer-ui__library {
   display: none !important;
 }
 
-/* Keep native undo/redo mounted offscreen so our toolbar reflects exact disabled state */
-.excalinote-root .excalidraw .undo-redo-buttons {
+/* Keep native undo/redo mounted offscreen across desktop AND mobile (App-bottom-bar) so Excalidraw's authoritative stack stays accessible */
+.excalinote-root .excalidraw .undo-redo-buttons,
+.excalinote-root .excalidraw .App-bottom-bar {
   position: fixed !important;
   left: -9999px !important;
   top: -9999px !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
   opacity: 0 !important;
   pointer-events: none !important;
 }
@@ -400,8 +403,8 @@
   top: calc(100% + 6px);
   z-index: 60;
   min-width: 240px;
-  max-width: min(340px, calc(100vw - 24px));
-  max-height: calc(100dvh - 110px);
+  max-width: min(340px, calc(100% - 20px));
+  max-height: calc(var(--en-vv-height, 100%) - var(--en-vv-top, 0px) - 72px);
   padding: 11px 12px;
   box-sizing: border-box;
   border-radius: 11px;
@@ -423,11 +426,12 @@
 }
 
 .excalinote-root .en-pen-popover {
-  left: min(160px, calc(100vw - 290px));
+  left: clamp(10px, 160px, calc(100% - 290px));
 }
 
 .excalinote-root .en-theme-popover {
   right: 12px;
+  left: auto;
 }
 
 .excalinote-root .en-popover-header {
@@ -722,10 +726,20 @@
 
 /* Text Editor Floating Popover */
 .excalinote-root .en-text-editor-popover {
-  position: fixed;
+  position: absolute;
   top: auto;
-  width: 310px;
+  width: min(320px, calc(100% - 24px));
+  max-width: calc(100% - 24px);
+  max-height: calc(var(--en-vv-height, 100%) - var(--en-vv-top, 0px) - 70px);
   z-index: 80;
+}
+
+.excalinote-root .en-text-fonts {
+  flex-wrap: wrap;
+}
+
+.excalinote-root .en-text-fonts button.en-seg-btn {
+  flex: 1 1 calc(50% - 4px);
 }
 
 .excalinote-root .en-text-editor-bar {
@@ -1002,16 +1016,22 @@
   font-size: 11px;
 }
 
-/* Narrow phone (<720px) responsive bottom-sheet popovers */
+/* Narrow phone (<720px) responsive popover containment (never overlaps soft keyboard) */
 @media (max-width: 720px) {
-  .excalinote-root .en-popover:not(.en-zoom-menu):not(.en-text-editor-popover) {
-    position: fixed;
+  .excalinote-root .en-popover:not(.en-zoom-menu):not(.en-text-editor-popover):not(.en-latex-popover) {
+    position: absolute;
     left: 10px !important;
     right: 10px !important;
-    top: auto !important;
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
-    max-width: none;
+    top: calc(100% + 6px) !important;
+    bottom: auto !important;
+    max-width: calc(100% - 20px);
+    max-height: calc(var(--en-vv-height, 100%) - var(--en-vv-top, 0px) - 72px);
     width: auto;
+  }
+
+  .excalinote-root.en-dock-bottom .en-popover:not(.en-zoom-menu):not(.en-text-editor-popover):not(.en-latex-popover) {
+    top: auto !important;
+    bottom: calc(100% + 6px) !important;
   }
 }
 
@@ -1059,11 +1079,11 @@
 }
 
 .excalinote-root .en-eraser-popover {
-  left: 340px;
+  left: clamp(10px, 340px, calc(100% - 270px));
 }
 
 .excalinote-root .en-fill-popover {
-  left: 380px;
+  left: clamp(10px, 380px, calc(100% - 280px));
 }
 
 /* Selection Floating Action Bar */
@@ -1316,9 +1336,10 @@
 /* Phase 3: LaTeX Popover & Graph Modal */
 
 .excalinote-root .en-latex-popover {
-  position: fixed;
-  width: min(370px, calc(100vw - 24px));
-  max-width: calc(100vw - 24px);
+  position: absolute;
+  width: min(370px, calc(100% - 24px));
+  max-width: calc(100% - 24px);
+  max-height: calc(var(--en-vv-height, 100%) - var(--en-vv-top, 0px) - 70px);
   z-index: 80;
 }
 

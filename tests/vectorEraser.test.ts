@@ -63,8 +63,9 @@ describe("vectorEraser", () => {
     expect(res.replacements).toHaveLength(2);
 
     const [left, right] = res.replacements;
-    expect(left.id).toBe("stroke_1");
+    expect(left.id).not.toBe("stroke_1");
     expect(right.id).not.toBe("stroke_1");
+    expect(left.id).not.toBe(right.id);
 
     // Left piece ends at x=75 (t=0.5 between (50,0) p=0.4 and (100,0) p=0.9 -> p=0.65)
     const leftEndX = left.x + left.points[left.points.length - 1][0];
@@ -110,6 +111,8 @@ describe("vectorEraser", () => {
     );
     const res = applyVectorEraserAtPoint([stroke], 100, 0, 15, "whole-stroke");
     expect(res.changed).toBe(true);
-    expect(res.elements).toHaveLength(0);
+    expect(res.elements).toHaveLength(1);
+    expect(res.elements[0].id).toBe(stroke.id);
+    expect(res.elements[0].isDeleted).toBe(true);
   });
 });

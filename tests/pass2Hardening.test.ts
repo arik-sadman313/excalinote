@@ -1,14 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
-import type {
-  ExcalidrawElement,
-  ExcalidrawFreeDrawElement,
-} from "@excalidraw/excalidraw/element/types";
+import type { ExcalidrawFreeDrawElement } from "@excalidraw/excalidraw/element/types";
 import { PDFDocument } from "pdf-lib";
 import {
-  SceneHistoryStack,
-  triggerExcaliNoteUndoRedo,
-} from "../src/core/historyFallback";
+  readExcalidrawHistoryFlags,
+  triggerExcalidrawUndoRedo,
+} from "../src/core/excalidrawHistory";
 import {
   LocalAssetLoader,
   normalizeExcalidrawAssetBaseUrl,
@@ -27,58 +24,49 @@ import { createPageFrameElement } from "../src/tools/pageManager";
 import { exportSceneToPdfBytes } from "../src/export/pdfExporter";
 
 describe("Pass 2 Hardening & Cross-Device Audits", () => {
-  it("performs deterministic Undo & Redo at 390px mobile viewport without .undo-button-container DOM", async () => {
+  it("performs deterministic Undo & Redo at 390px mobile viewport via mounted .App-bottom-bar buttons and keydown fallback", () => {
     Object.defineProperty(window, "innerWidth", { value: 390, configurable: true });
     const root = document.createElement("div");
     root.className = "excalinote-root";
     const exContainer = document.createElement("div");
     exContainer.className = "excalidraw excalidraw-container";
+    const bottomBar = document.createElement("div");
+    bottomBar.className = "App-bottom-bar";
+    const undoBtn = document.createElement("button");
+    undoBtn.setAttribute("data-testid", "button-undo");
+    const redoBtn = document.createElement("button");
+    redoBtn.setAttribute("data-testid", "button-redo");
+    redoBtn.disabled = true;
+
+    const onUndoClick = vi.fn(() => {
+      redoBtn.disabled = false;
+    });
+    const onRedoClick = vi.fn();
+    undoBtn.addEventListener("click", onUndoClick);
+    redoBtn.addEventListener("click", onRedoClick);
+    bottomBar.append(undoBtn, redoBtn);
+    exContainer.appendChild(bottomBar);
     root.appendChild(exContainer);
     document.body.appendChild(root);
 
-    // Confirm no .undo-button-container exists in DOM
+    // Works with .App-bottom-bar mounted even without desktop .undo-redo-buttons
     expect(root.querySelector(".undo-button-container")).toBeNull();
+    expect(readExcalidrawHistoryFlags(root)).toEqual({ canUndo: true, canRedo: false });
 
-    const line1 = buildStraightLineElement({ x: 0, y: 0 }, { x: 100, y: 0 }, "#fff", 2);
-    const line2 = buildStraightLineElement({ x: 0, y: 50 }, { x: 100, y: 50 }, "#fff", 2);
+    expect(triggerExcalidrawUndoRedo("undo", root)).toBe(true);
+    expect(onUndoClick).toHaveBeenCalledTimes(1);
+    expect(readExcalidrawHistoryFlags(root)).toEqual({ canUndo: true, canRedo: true });
 
-    let currentElements: readonly ExcalidrawElement[] = [];
-    const stack = new SceneHistoryStack(currentElements);
+    expect(triggerExcalidrawUndoRedo("redo", root)).toBe(true);
+    expect(onRedoClick).toHaveBeenCalledTimes(1);
 
-    currentElements = [line1];
-    expect(stack.record(currentElements)).toBe(true);
-
-    currentElements = [line1, line2];
-    expect(stack.record(currentElements)).toBe(true);
-    expect(stack.canUndo()).toBe(true);
-
-    const undone = await triggerExcaliNoteUndoRedo({
-      direction: "undo",
-      rootEl: root,
-      getElements: () => currentElements,
-      applyElements: (els) => {
-        currentElements = els;
-      },
-      historyStack: stack,
-    });
-    expect(undone.executed).toBe(true);
-    expect(undone.handledBy).toBe("fallback");
-    expect(currentElements).toHaveLength(1);
-    expect(currentElements[0].id).toBe(line1.id);
-    expect(stack.canRedo()).toBe(true);
-
-    const redone = await triggerExcaliNoteUndoRedo({
-      direction: "redo",
-      rootEl: root,
-      getElements: () => currentElements,
-      applyElements: (els) => {
-        currentElements = els;
-      },
-      historyStack: stack,
-    });
-    expect(redone.executed).toBe(true);
-    expect(redone.handledBy).toBe("fallback");
-    expect(currentElements).toHaveLength(2);
+    // When buttons are absent, falls back to dispatching Ctrl/Cmd+Z on .excalidraw-container
+    bottomBar.remove();
+    const seenKeys: KeyboardEvent[] = [];
+    exContainer.addEventListener("keydown", (ev) => seenKeys.push(ev));
+    expect(triggerExcalidrawUndoRedo("undo", root)).toBe(true);
+    expect(seenKeys).toHaveLength(1);
+    expect(seenKeys[0].code).toBe("KeyZ");
 
     root.remove();
   });

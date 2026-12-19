@@ -11,9 +11,8 @@ import type {
 import { PDFDocument } from "pdf-lib";
 import {
   isApplePlatform,
-  SceneHistoryStack,
-  triggerExcaliNoteUndoRedo,
-} from "../src/core/historyFallback";
+  triggerExcalidrawUndoRedo,
+} from "../src/core/excalidrawHistory";
 import { renderLatexToPureVectorSvg } from "../src/tools/latexTool";
 import { buildStraightLineElement } from "../src/tools/geometryPrimitives";
 import {
@@ -44,7 +43,7 @@ describe("Pass 3 Audits: MathJax Vector SVG, Async History Race, PDF Rotation & 
     }
   });
 
-  it("avoids double-undo when Excalidraw handles Ctrl/Cmd+Z asynchronously and detects iPadOS metaKey", async () => {
+  it("detects iPadOS metaKey and dispatches native Cmd+Z via Excalidraw without double-undo", () => {
     const origPlatform = navigator.platform;
     const origUA = navigator.userAgent;
 
@@ -64,39 +63,17 @@ describe("Pass 3 Audits: MathJax Vector SVG, Async History Race, PDF Rotation & 
     root.appendChild(exContainer);
     document.body.appendChild(root);
 
-    const line1 = buildStraightLineElement({ x: 0, y: 0 }, { x: 80, y: 0 }, "#fff", 2);
-    const line2 = buildStraightLineElement({ x: 0, y: 40 }, { x: 80, y: 40 }, "#fff", 2);
-    let currentElements: readonly ExcalidrawElement[] = [line1, line2];
-    const stack = new SceneHistoryStack([line1]);
-    stack.record(currentElements);
-
+    let keyCount = 0;
     let receivedMetaKey = false;
-    let fallbackApplied = false;
     exContainer.addEventListener("keydown", (ev) => {
+      keyCount += 1;
       receivedMetaKey = ev.metaKey && !ev.ctrlKey;
-      // Simulate Excalidraw updating scene asynchronously via React batching
-      setTimeout(() => {
-        currentElements = [line1];
-      }, 4);
     });
 
-    const res = await triggerExcaliNoteUndoRedo({
-      direction: "undo",
-      rootEl: root,
-      getElements: () => currentElements,
-      applyElements: (els) => {
-        fallbackApplied = true;
-        currentElements = els;
-      },
-      historyStack: stack,
-      settleWaitMs: 30,
-    });
-
+    const dispatched = triggerExcalidrawUndoRedo("undo", root);
+    expect(dispatched).toBe(true);
+    expect(keyCount).toBe(1);
     expect(receivedMetaKey).toBe(true);
-    expect(res.executed).toBe(true);
-    expect(res.handledBy).toBe("native");
-    expect(fallbackApplied).toBe(false);
-    expect(currentElements).toHaveLength(1);
 
     root.remove();
     Object.defineProperty(navigator, "platform", { value: origPlatform, configurable: true });

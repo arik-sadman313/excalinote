@@ -1,10 +1,12 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { sceneToViewport, type ViewportTransformState } from "../core/coordTransform";
 import type { OverlayStateSnapshot } from "../core/toolTypes";
+import { useOptionalViewportValue, type ViewportStore } from "../hooks/useViewportStore";
 
 interface OverlayCanvasProps {
-  viewport: ViewportTransformState;
+  viewport?: ViewportTransformState;
+  viewportStore?: ViewportStore;
   elements: readonly ExcalidrawElement[];
   overlayStateRef: React.MutableRefObject<OverlayStateSnapshot>;
   registerInvalidate?: (fn: () => void) => void;
@@ -83,8 +85,45 @@ export function selectElementsInLasso(
   return hitIds;
 }
 
+const DEFAULT_FALLBACK_VIEWPORT: ViewportTransformState = {
+  scrollX: 0,
+  scrollY: 0,
+  zoom: 1,
+};
+
+const LockedBadgesOverlay: React.FC<{
+  lockedElements: readonly ExcalidrawElement[];
+  viewportStore?: ViewportStore;
+  fallbackViewport: ViewportTransformState;
+  onUnlockElement: (elementId: string) => void;
+}> = ({ lockedElements, viewportStore, fallbackViewport, onUnlockElement }) => {
+  const viewport = useOptionalViewportValue(viewportStore, fallbackViewport);
+  return (
+    <>
+      {lockedElements.map((el) => {
+        const vp = sceneToViewport({ x: el.x + el.width, y: el.y }, viewport);
+        return (
+          <button
+            key={el.id}
+            className="en-lock-badge"
+            style={{ left: `${vp.x - 10}px`, top: `${vp.y - 12}px` }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onUnlockElement(el.id);
+            }}
+            title="Locked element — click to unlock"
+          >
+            🔒
+          </button>
+        );
+      })}
+    </>
+  );
+};
+
 export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
-  viewport,
+  viewport: viewportProp,
+  viewportStore,
   elements,
   overlayStateRef,
   registerInvalidate,
@@ -97,6 +136,9 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
   height,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fallbackViewport = viewportProp ?? DEFAULT_FALLBACK_VIEWPORT;
+  const fallbackViewportRef = useRef(fallbackViewport);
+  fallbackViewportRef.current = fallbackViewport;
 
   useEffect(() => {
     let rafId = 0;
@@ -112,6 +154,9 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
       if (cancelled) return;
       const canvas = canvasRef.current;
       let keepAnimating = false;
+      const viewport = viewportStore
+        ? viewportStore.getSnapshot()
+        : fallbackViewportRef.current;
 
       if (canvas) {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -485,10 +530,12 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
     };
 
     registerInvalidate?.(schedule);
+    const unsubViewport = viewportStore ? viewportStore.subscribe(schedule) : () => {};
     schedule();
 
     return () => {
       cancelled = true;
+      unsubViewport();
       if (rafId !== 0) {
         window.cancelAnimationFrame(rafId);
       }
@@ -503,39 +550,32 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
     pxPerCm,
     registerInvalidate,
     showInfiniteGrid,
-    viewport,
+    viewportProp,
+    viewportStore,
     width,
   ]);
 
-  // Interactive padlock badges for locked elements
-  const lockedBadges = elements
-    .filter((el) => {
-      if (el.isDeleted || !el.locked) return false;
-      const kind = (el.customData as { kind?: string } | undefined)?.kind;
-      return kind !== "page-frame";
-    })
-    .map((el) => {
-      const vp = sceneToViewport({ x: el.x + el.width, y: el.y }, viewport);
-      return { id: el.id, x: vp.x, y: vp.y };
-    });
+  const lockedElements = useMemo(
+    () =>
+      elements.filter((el) => {
+        if (el.isDeleted || !el.locked) return false;
+        const kind = (el.customData as { kind?: string } | undefined)?.kind;
+        return kind !== "page-frame";
+      }),
+    [elements]
+  );
 
   return (
     <div className="en-overlay-layer">
       <canvas ref={canvasRef} className="en-overlay-canvas" />
-      {lockedBadges.map((b) => (
-        <button
-          key={b.id}
-          className="en-lock-badge"
-          style={{ left: `${b.x - 10}px`, top: `${b.y - 12}px` }}
-          onClick={(e) => {
-            e.stopPropagation();
-            onUnlockElement(b.id);
-          }}
-          title="Locked element — click to unlock"
-        >
-          🔒
-        </button>
-      ))}
+      {lockedElements.length > 0 && (
+        <LockedBadgesOverlay
+          lockedElements={lockedElements}
+          viewportStore={viewportStore}
+          fallbackViewport={fallbackViewport}
+          onUnlockElement={onUnlockElement}
+        />
+      )}
     </div>
   );
 };
