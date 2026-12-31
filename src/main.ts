@@ -83,7 +83,7 @@ export default class ExcaliNotePlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "create-new-excalinote",
+      id: "create-new-note",
       name: "Create new note",
       callback: () => {
         void this.createNewNote();
@@ -91,7 +91,7 @@ export default class ExcaliNotePlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "open-in-excalinote",
+      id: "open-note",
       name: "Open in ExcaliNote",
       checkCallback: (checking) => {
         const activeFile = this.getActiveCandidateFile();
@@ -114,7 +114,7 @@ export default class ExcaliNotePlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "open-current-note-as-markdown",
+      id: "open-as-markdown",
       name: "Open current note as Markdown",
       checkCallback: (checking) => {
         const activeFile = this.getActiveCandidateFile();
@@ -131,7 +131,7 @@ export default class ExcaliNotePlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "open-excalidraw-in-excalinote",
+      id: "import-excalidraw-copy",
       name: "Import .excalidraw.md copy into ExcaliNote",
       checkCallback: (checking) => {
         const activeFile = this.getActiveCandidateFile();

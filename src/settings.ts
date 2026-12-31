@@ -144,8 +144,6 @@ export class ExcaliNoteSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl("h2", { text: "ExcaliNote Settings" });
-
     new Setting(containerEl)
       .setName("Appearance theme")
       .setDesc("Default canvas & UI theme for new or opened notes.")
@@ -204,7 +202,7 @@ export class ExcaliNoteSettingTab extends PluginSettingTab {
           })
       );
 
-    containerEl.createEl("h3", { text: "Stylus, Input & Handwriting" });
+    new Setting(containerEl).setName("Stylus, input, and handwriting").setHeading();
 
     new Setting(containerEl)
       .setName("Pressure sensitivity")
@@ -294,7 +292,7 @@ export class ExcaliNoteSettingTab extends PluginSettingTab {
         })
       );
 
-    containerEl.createEl("h3", { text: "Quick Pen Presets (3–5)" });
+    new Setting(containerEl).setName("Quick pen presets (3–5)").setHeading();
 
     new Setting(containerEl)
       .setName("Number of quick pen pills")
@@ -333,7 +331,7 @@ export class ExcaliNoteSettingTab extends PluginSettingTab {
           })
       );
 
-    containerEl.createEl("h3", { text: "Ruler & CAD Physical Scale Calibration" });
+    new Setting(containerEl).setName("Ruler and CAD physical scale calibration").setHeading();
 
     const calWrap = containerEl.createDiv({ cls: "excalinote-calibration-box" });
     const barLabel = calWrap.createDiv({
@@ -367,7 +365,7 @@ export class ExcaliNoteSettingTab extends PluginSettingTab {
           })
       );
 
-    containerEl.createEl("h3", { text: "Default Page Mode" });
+    new Setting(containerEl).setName("Default page mode").setHeading();
 
     new Setting(containerEl)
       .setName("Default canvas mode")

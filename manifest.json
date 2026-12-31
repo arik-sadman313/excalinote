@@ -1,10 +1,10 @@
 {
   "id": "excalinote",
   "name": "ExcaliNote",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "minAppVersion": "1.5.0",
-  "description": "Standalone offline-first handwritten note-taking, math, graphing, and precision CAD drafting plugin powered by Excalidraw.",
-  "author": "ExcaliNote",
-  "authorUrl": "",
+  "description": "Create standalone, offline handwritten notes, math equations, graphs, and precision CAD drawings powered by Excalidraw.",
+  "author": "arik-sadman313",
+  "authorUrl": "https://github.com/arik-sadman313",
   "isDesktopOnly": false
 }
