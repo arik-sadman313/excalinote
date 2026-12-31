@@ -55,10 +55,16 @@ describe("0.2.0 Architecture Stabilization Verification", () => {
       ["div", "en-selection-bar"],
       ["button", "en-lock-badge"],
       ["div", "en-toolbar"],
+      ["div", "en-toolbar-primary"],
+      ["div", "en-toolbar-geometry"],
+      ["div", "en-toolbar-dock"],
       ["div", "en-popover"],
       ["div", "en-modal"],
       ["div", "en-drawer"],
+      ["aside", "en-file-drawer"],
       ["div", "en-zoom-bar"],
+      ["div", "en-zoom-wrap"],
+      ["div", "en-zoom-pill"],
       ["div", "en-page-strip"],
       ["button", ""],
       ["input", ""],
@@ -573,5 +579,11 @@ describe("0.2.0 Architecture Stabilization Verification", () => {
     expect(css).toContain("justify-content: flex-start");
     expect(css).toContain("width: 24px !important");
     expect(css).not.toContain("bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important");
+
+    // 0.2.1 regression guards: stage wrappers must fill 100% height & Excalidraw starts directly in freedraw
+    expect(css).toMatch(/\.excalinote-root\s+\.en-stage\s*\{[\s\S]*height:\s*100%/);
+    expect(css).toMatch(/\.excalinote-root\s+\.en-excalidraw-wrap\s*\{[\s\S]*height:\s*100%/);
+    expect(shellSrc).toContain('type: "freedraw"');
+    expect(shellSrc).toContain("needsInitSyncRef.current && !appState.isLoading");
   });
 });

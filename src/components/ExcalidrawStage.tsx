@@ -219,27 +219,25 @@ export const ExcalidrawStage: React.FC<ExcalidrawStageProps> = React.memo(
 
         // Sync back if Excalidraw internally flipped away from an active native tool
         const exTool = appState.activeTool?.type;
-        const current = activeToolRef.current;
-        if (
-          api &&
-          exTool &&
-          !EXCALIDRAW_CUSTOM_MANAGED_TOOLS.has(current) &&
-          current !== "eraser"
-        ) {
-          if (exTool === "selection" && current !== "select" && current !== "hand") {
-            // Allow Excalidraw selection after explicit escape without breaking pen presets
-          } else if (
-            exTool === "hand" &&
-            current !== "hand"
-          ) {
-            onExternalToolSyncRef.current?.("hand");
-          } else if (
-            exTool === "freedraw" &&
-            current !== "pen" &&
-            current !== "highlighter"
-          ) {
-            onExternalToolSyncRef.current?.("pen");
-          }
+        if (api && exTool) {
+          queueMicrotask(() => {
+            const current = activeToolRef.current;
+            if (
+              EXCALIDRAW_CUSTOM_MANAGED_TOOLS.has(current) ||
+              current === "eraser"
+            ) {
+              return;
+            }
+            if (exTool === "hand" && current !== "hand") {
+              onExternalToolSyncRef.current?.("hand");
+            } else if (
+              exTool === "freedraw" &&
+              current !== "pen" &&
+              current !== "highlighter"
+            ) {
+              onExternalToolSyncRef.current?.("pen");
+            }
+          });
         }
 
         onSceneChangeRef.current(elements, appState, files);

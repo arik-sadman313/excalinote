@@ -158,6 +158,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
   const invalidateOverlayRef = useRef<() => void>(() => {});
   const overlayStateRef = useRef<OverlayStateSnapshot>(createInitialOverlayState());
   const isHydratingRef = useRef(true);
+  const needsInitSyncRef = useRef(true);
   const prevElementsKeyRef = useRef("");
   const prevSelectedKeyRef = useRef("");
   const tempHandPrevToolRef = useRef<PrimaryToolId | null>(null);
@@ -566,56 +567,13 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
       apiRef.current = api;
       sceneStore.attachAPI(api);
       isHydratingRef.current = true;
+      needsInitSyncRef.current = true;
 
-      const preset = penPresets[activePenIndex] ?? penPresets[0];
-      applyPenPresetToExcalidraw(preset, api);
-
-      if (pageConfigRef.current.mode === "page") {
-        const synced = syncPaperFrames(
-          api.getSceneElementsIncludingDeleted(),
-          pageConfigRef.current,
-          api,
-          resolvedTheme.isDark
-        );
-        api.updateScene({
-          elements: synced,
-          appState: {
-            viewBackgroundColor: canvasConfig.viewBackgroundColor,
-            theme: canvasConfig.excalidrawTheme,
-          },
-          captureUpdate: CaptureUpdateAction.NEVER,
-        });
-        void pageDeck.pdfDeckManager
-          .ensureVisibleWindowHydrated(0, synced, api)
-          .catch(() => {});
-      }
-
-      if (cadBetaEnabled) {
-        cadController.rebuildSnapAndNodes(api.getSceneElements());
-      }
-
-      markCleanBaseline();
-      queueMicrotask(() => {
-        markCleanBaseline();
-        isHydratingRef.current = false;
-        const flags = readExcalidrawHistoryFlags(rootRef.current);
-        setCanUndo(flags.canUndo);
-        setCanRedo(flags.canRedo);
-      });
+      const flags = readExcalidrawHistoryFlags(rootRef.current);
+      setCanUndo(flags.canUndo);
+      setCanRedo(flags.canRedo);
     },
-    [
-      activePenIndex,
-      applyPenPresetToExcalidraw,
-      cadBetaEnabled,
-      cadController,
-      canvasConfig.excalidrawTheme,
-      canvasConfig.viewBackgroundColor,
-      markCleanBaseline,
-      pageConfigRef,
-      pageDeck.pdfDeckManager,
-      penPresets,
-      resolvedTheme.isDark,
-    ]
+    [sceneStore]
   );
 
   const handleSceneChange = useCallback(
@@ -624,6 +582,55 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
       appState: AppState,
       files: BinaryFiles
     ) => {
+      // Excalidraw's constructor calls excalidrawAPI(api) BEFORE initializeScene() finishes in componentDidMount.
+      // Finish post-mount sync (pen preset, page frames, clean baseline) once isLoading transitions to false.
+      if (needsInitSyncRef.current && !appState.isLoading) {
+        needsInitSyncRef.current = false;
+        const api = apiRef.current;
+        if (api) {
+          const preset = penPresets[activePenIndex] ?? penPresets[0];
+          applyPenPresetToExcalidraw(preset, api);
+
+          let baselineElements: readonly ExcalidrawElement[] = elements;
+          if (pageConfigRef.current.mode === "page") {
+            const synced = syncPaperFrames(
+              api.getSceneElementsIncludingDeleted(),
+              pageConfigRef.current,
+              api,
+              resolvedTheme.isDark
+            );
+            baselineElements = synced;
+            api.updateScene({
+              elements: synced,
+              appState: {
+                viewBackgroundColor: canvasConfig.viewBackgroundColor,
+                theme: canvasConfig.excalidrawTheme,
+              },
+              captureUpdate: CaptureUpdateAction.NEVER,
+            });
+            setSceneElements([...synced]);
+            void pageDeck.pdfDeckManager
+              .ensureVisibleWindowHydrated(0, synced, api)
+              .catch(() => {});
+          }
+
+          if (cadBetaEnabled) {
+            cadController.rebuildSnapAndNodes(baselineElements);
+          }
+
+          if (pageConfigRef.current.mode === "page") {
+            sceneStore.markCleanBaseline(baselineElements, api.getFiles());
+          } else {
+            markCleanBaseline();
+          }
+        }
+        isHydratingRef.current = false;
+        const flags = readExcalidrawHistoryFlags(rootRef.current);
+        setCanUndo(flags.canUndo);
+        setCanRedo(flags.canRedo);
+        return;
+      }
+
       const nextKey = computeElementsRevisionKey(elements);
       if (nextKey !== prevElementsKeyRef.current) {
         prevElementsKeyRef.current = nextKey;
@@ -653,7 +660,19 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
 
       sceneStore.handleSceneContentChange(elements, files);
     },
-    [cadBetaEnabled, cadController, sceneStore]
+    [
+      activePenIndex,
+      applyPenPresetToExcalidraw,
+      cadBetaEnabled,
+      cadController,
+      canvasConfig.excalidrawTheme,
+      canvasConfig.viewBackgroundColor,
+      pageConfigRef,
+      pageDeck.pdfDeckManager,
+      penPresets,
+      resolvedTheme.isDark,
+      sceneStore,
+    ]
   );
 
   const handleEditableElementDoubleTap = useCallback(
@@ -899,8 +918,17 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
       if (textEditorState.editingElementId) {
         const updated = existing.map((el) => {
           if (el.id !== textEditorState.editingElementId) return el;
-          const lines = payload.text.split("\n");
-          const maxChars = Math.max(...lines.map((l) => l.length), 1);
+          const [measured] = convertToExcalidrawElements([
+            {
+              type: "text",
+              x: el.x,
+              y: el.y,
+              text: payload.text,
+              fontSize: payload.fontSize,
+              fontFamily: payload.fontFamily,
+              strokeColor: payload.color,
+            },
+          ]);
           return {
             ...el,
             text: payload.text,
@@ -908,8 +936,8 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
             fontSize: payload.fontSize,
             fontFamily: payload.fontFamily,
             strokeColor: payload.color,
-            width: Math.max(24, maxChars * payload.fontSize * 0.6),
-            height: Math.max(payload.fontSize * 1.25, lines.length * payload.fontSize * 1.25),
+            width: measured.width,
+            height: measured.height,
             version: (el.version ?? 1) + 1,
             versionNonce: ((el.versionNonce ?? 1) + 1) | 0,
             updated: Date.now(),
@@ -1289,16 +1317,31 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
   }, []);
 
   const initialElements = useMemo(() => initialDoc.elements, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const initialExcalidrawData = useMemo<ExcalidrawInitialDataState>(
-    () => ({
+  const initialExcalidrawData = useMemo<ExcalidrawInitialDataState>(() => {
+    const preset = penPresets[activePenIndex] ?? penPresets[0];
+    const mapped = mapTipStyleToExcalidraw(
+      preset?.tipStyle ?? "fineliner",
+      pressureEnabled
+    );
+    return {
       elements: initialElements,
       files: initialBinaryFiles,
       appState: {
         viewBackgroundColor: canvasConfig.viewBackgroundColor,
         theme: canvasConfig.excalidrawTheme,
-        currentItemStrokeColor:
-          penPresets[activePenIndex]?.color ?? "#e2e8f0",
-        currentItemStrokeWidth: penPresets[activePenIndex]?.width ?? 2,
+        activeTool: {
+          type: "freedraw",
+          customType: null,
+          locked: false,
+          lastActiveTool: null,
+        },
+        currentItemStrokeColor: preset?.color ?? "#e2e8f0",
+        currentItemStrokeWidth: Math.max(
+          0.5,
+          (preset?.width ?? 1.8) * mapped.strokeWidthMultiplier
+        ),
+        currentItemOpacity: preset?.opacity ?? 100,
+        currentItemRoughness: mapped.roughness,
         penMode: stylusOnly,
         gridSize: undefined,
         scrollX: initialDoc.appState?.scrollX ?? 0,
@@ -1307,9 +1350,9 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           value: (initialDoc.appState?.zoom?.value ?? 1) as AppState["zoom"]["value"],
         },
       },
-    }),
-    [] // eslint-disable-line react-hooks/exhaustive-deps
-  );
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const saveStatusLabel =
     saveStatus === "saving"
@@ -1531,9 +1574,18 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           currentFilePath={file?.path ?? null}
           pinnedFolder={settings.pinnedFolder}
           onPinFolder={(folder) => void onUpdateSettings({ pinnedFolder: folder })}
-          onCreateNewNote={onCreateNewNote}
-          onOpenNote={onOpenNoteFile}
-          onImportExcalidraw={onImportExcalidraw}
+          onCreateNewNote={(folderPath) => {
+            if (!isDesktopLayout()) activatePopover("none");
+            onCreateNewNote(folderPath);
+          }}
+          onOpenNote={(targetFile) => {
+            if (!isDesktopLayout()) activatePopover("none");
+            onOpenNoteFile(targetFile);
+          }}
+          onImportExcalidraw={(targetFile) => {
+            if (!isDesktopLayout()) activatePopover("none");
+            onImportExcalidraw(targetFile);
+          }}
           onOpenPdf={() => pdfInputRef.current?.click()}
           onClose={() => activatePopover("none")}
         />

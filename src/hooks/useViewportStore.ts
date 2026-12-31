@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import type { ViewportTransformState } from "../core/coordTransform";
 
 export interface ViewportStore {
@@ -74,7 +74,16 @@ export function useOptionalViewportValue(
   store: ViewportStore | undefined,
   fallback: ViewportTransformState
 ): ViewportTransformState {
-  const getSnap = store ? store.getSnapshot : () => fallback;
+  const fallbackRef = useRef(fallback);
+  if (
+    fallbackRef.current.scrollX !== fallback.scrollX ||
+    fallbackRef.current.scrollY !== fallback.scrollY ||
+    fallbackRef.current.zoom !== fallback.zoom
+  ) {
+    fallbackRef.current = fallback;
+  }
+  const getFallback = useCallback(() => fallbackRef.current, []);
+  const getSnap = store ? store.getSnapshot : getFallback;
   return useSyncExternalStore(store ? store.subscribe : NOOP_SUBSCRIBE, getSnap, getSnap);
 }
 

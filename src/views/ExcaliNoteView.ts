@@ -434,13 +434,14 @@ export class ExcaliNoteView extends TextFileView {
     }
 
     this.currentDoc = doc;
-    this.isLoaded = true;
-    this.loadedFilePath = targetPath;
     this.refreshLeafHeader();
 
     try {
       const binaryFiles = await this.plugin.assetManager.hydrateBinaryFiles(doc.files);
       if (expectedGen !== this.loadGeneration) return;
+
+      this.isLoaded = true;
+      this.loadedFilePath = targetPath;
 
       this.unmountReact();
       this.contentEl.empty();
