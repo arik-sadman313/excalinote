@@ -358,10 +358,19 @@ export function useCadController(options: CadControllerOptions) {
       cur.invalidateOverlay();
     };
 
+    const activeTouchIds = new Set<number>();
+
     const onPointerDownCapture = (e: PointerEvent) => {
       if (isInteractiveUiTarget(e.target)) return;
       const cur = latestRef.current;
       if (cur.hasBlockingPopover()) return;
+      if (e.pointerType === "touch") {
+        activeTouchIds.add(e.pointerId);
+        if (activeTouchIds.size >= 2) {
+          resetTransientState(false);
+          return;
+        }
+      }
       if (cur.stylusOnly && e.pointerType === "touch") return;
       if (e.button !== 0 && e.pointerType === "mouse") return;
       if (activePointerId !== null) return;
@@ -824,16 +833,21 @@ export function useCadController(options: CadControllerOptions) {
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType === "touch") activeTouchIds.delete(e.pointerId);
       if (activePointerId !== null && e.pointerId !== activePointerId) return;
       resetTransientState(true);
     };
 
     const onPointerCancel = (e: PointerEvent) => {
+      if (e.pointerType === "touch") activeTouchIds.delete(e.pointerId);
       if (activePointerId !== null && e.pointerId !== activePointerId) return;
       resetTransientState(false);
     };
 
-    const onWindowBlur = () => resetTransientState(false);
+    const onWindowBlur = () => {
+      activeTouchIds.clear();
+      resetTransientState(false);
+    };
 
     stageEl.addEventListener("pointerdown", onPointerDownCapture, { capture: true });
     window.addEventListener("pointermove", onPointerMove);

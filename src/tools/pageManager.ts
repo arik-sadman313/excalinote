@@ -516,3 +516,403 @@ export function isElementOnPage(
   const cy = el.y + el.height / 2;
   return cy >= b.y - 10 && cy <= b.y + b.height + 10 && cx >= -200 && cx <= b.width + 200;
 }
+
+export function findPageIndexAtPoint(
+  sceneX: number,
+  sceneY: number,
+  pageConfig: ExcaliNotePageConfig,
+  pad = 0
+): number {
+  if (pageConfig.mode !== "page") return -1;
+  for (let i = 0; i < pageConfig.pageCount; i++) {
+    const b = getPageBounds(i, pageConfig.pageWidthPx, pageConfig.pageHeightPx);
+    if (
+      sceneX >= b.x - pad &&
+      sceneX <= b.x + b.width + pad &&
+      sceneY >= b.y - pad &&
+      sceneY <= b.y + b.height + pad
+    ) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+export interface ClippedSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  t0: number;
+  t1: number;
+}
+
+/**
+ * Exact Liang-Barsky parametric line-segment clip against axis-aligned rectangle.
+ */
+export function clipSegmentToRect(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number
+): ClippedSegment | null {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let t0 = 0;
+  let t1 = 1;
+
+  const p = [-dx, dx, -dy, dy];
+  const q = [x1 - minX, maxX - x1, y1 - minY, maxY - y1];
+
+  for (let i = 0; i < 4; i++) {
+    if (Math.abs(p[i]) < 1e-12) {
+      if (q[i] < 0) return null;
+    } else {
+      const r = q[i] / p[i];
+      if (p[i] < 0) {
+        if (r > t1) return null;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return null;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+
+  return {
+    x1: x1 + t0 * dx,
+    y1: y1 + t0 * dy,
+    x2: x1 + t1 * dx,
+    y2: y1 + t1 * dy,
+    t0,
+    t1,
+  };
+}
+
+function rectOverlapArea(
+  ax1: number,
+  ay1: number,
+  ax2: number,
+  ay2: number,
+  bx1: number,
+  by1: number,
+  bx2: number,
+  by2: number
+): number {
+  const ox = Math.max(0, Math.min(ax2, bx2) - Math.max(ax1, bx1));
+  const oy = Math.max(0, Math.min(ay2, by2) - Math.max(ay1, by1));
+  return ox * oy;
+}
+
+function resolveElementPageIndex(
+  el: ExcalidrawElement,
+  pageConfig: ExcaliNotePageConfig
+): number {
+  const pts = (el as { points?: ReadonlyArray<readonly [number, number]> }).points;
+  if (Array.isArray(pts) && pts.length > 0) {
+    const startPage = findPageIndexAtPoint(
+      el.x + pts[0][0],
+      el.y + pts[0][1],
+      pageConfig,
+      2
+    );
+    if (startPage >= 0) return startPage;
+
+    const votes = new Map<number, number>();
+    for (let i = 0; i < pts.length; i++) {
+      const pg = findPageIndexAtPoint(el.x + pts[i][0], el.y + pts[i][1], pageConfig, 0);
+      if (pg >= 0) {
+        votes.set(pg, (votes.get(pg) ?? 0) + 1);
+      }
+    }
+    let bestPg = -1;
+    let bestVotes = 0;
+    for (const [pg, count] of votes.entries()) {
+      if (count > bestVotes) {
+        bestVotes = count;
+        bestPg = pg;
+      }
+    }
+    if (bestPg >= 0) return bestPg;
+  }
+
+  const w = Math.max(1, el.width);
+  const h = Math.max(1, el.height);
+  let bestPage = -1;
+  let bestArea = 0;
+  for (let i = 0; i < pageConfig.pageCount; i++) {
+    const b = getPageBounds(i, pageConfig.pageWidthPx, pageConfig.pageHeightPx);
+    const area = rectOverlapArea(
+      el.x,
+      el.y,
+      el.x + w,
+      el.y + h,
+      b.x,
+      b.y,
+      b.x + b.width,
+      b.y + b.height
+    );
+    if (area > bestArea) {
+      bestArea = area;
+      bestPage = i;
+    }
+  }
+  return bestPage;
+}
+
+/**
+ * Constrain committed scene elements strictly within their owning Page Mode frame.
+ * - Elements completely outside all pages are tombstoned (`isDeleted: true`).
+ * - Strokes (`freedraw`) & linear paths (`line`, `arrow`) are clipped at page borders.
+ * - Shapes (`rectangle`, `diamond`, `ellipse`, `frame`) and boxes (`text`, `image`) are kept inside page bounds.
+ * Idempotent once all elements lie inside page boundaries.
+ */
+export function constrainElementsToPages(
+  elements: readonly ExcalidrawElement[],
+  pageConfig: ExcaliNotePageConfig
+): { elements: ExcalidrawElement[]; changed: boolean } {
+  if (pageConfig.mode !== "page" || pageConfig.pageCount <= 0) {
+    return { elements: elements as ExcalidrawElement[], changed: false };
+  }
+
+  let changed = false;
+  const now = Date.now();
+  const nextElements: ExcalidrawElement[] = elements.map((el) => {
+    if (el.isDeleted || el.locked) return el;
+    const custom = parseCustomData(el.customData);
+    if (custom?.kind === "page-frame") return el;
+
+    const targetPage = resolveElementPageIndex(el, pageConfig);
+    if (targetPage < 0) {
+      changed = true;
+      return {
+        ...el,
+        isDeleted: true,
+        version: (el.version ?? 1) + 1,
+        versionNonce: ((el.versionNonce ?? 1) + 1) | 0,
+        updated: now,
+      };
+    }
+
+    const bounds = getPageBounds(targetPage, pageConfig.pageWidthPx, pageConfig.pageHeightPx);
+    const inset =
+      el.type === "freedraw"
+        ? Math.min(8, Math.max(1, (el.strokeWidth ?? 2) * 0.5))
+        : 1;
+    const minX = bounds.x + inset;
+    const minY = bounds.y + inset;
+    const maxX = Math.max(minX + 4, bounds.x + bounds.width - inset);
+    const maxY = Math.max(minY + 4, bounds.y + bounds.height - inset);
+
+    if (el.type === "freedraw" || el.type === "line" || el.type === "arrow") {
+      const linearEl = el as ExcalidrawElement & {
+        points: ReadonlyArray<readonly [number, number]>;
+        pressures?: ReadonlyArray<number>;
+      };
+      const pts = linearEl.points;
+      if (!Array.isArray(pts) || pts.length === 0) return el;
+
+      let allInside = true;
+      for (let i = 0; i < pts.length; i++) {
+        const wx = el.x + pts[i][0];
+        const wy = el.y + pts[i][1];
+        if (
+          wx < minX - 0.1 ||
+          wx > maxX + 0.1 ||
+          wy < minY - 0.1 ||
+          wy > maxY + 0.1
+        ) {
+          allInside = false;
+          break;
+        }
+      }
+      if (allInside) return el;
+
+      const worldPts = pts.map((p, idx) => ({
+        x: el.x + p[0],
+        y: el.y + p[1],
+        p: linearEl.pressures?.[idx] ?? 0.5,
+      }));
+
+      type RunPt = { x: number; y: number; p: number };
+      const runs: RunPt[][] = [];
+      let currentRun: RunPt[] = [];
+
+      if (worldPts.length === 1) {
+        currentRun.push({
+          x: Math.max(minX, Math.min(maxX, worldPts[0].x)),
+          y: Math.max(minY, Math.min(maxY, worldPts[0].y)),
+          p: worldPts[0].p,
+        });
+        runs.push(currentRun);
+      } else {
+        for (let i = 0; i < worldPts.length - 1; i++) {
+          const a = worldPts[i];
+          const b = worldPts[i + 1];
+          const clipped = clipSegmentToRect(a.x, a.y, b.x, b.y, minX, minY, maxX, maxY);
+          if (!clipped) {
+            if (currentRun.length > 0) {
+              runs.push(currentRun);
+              currentRun = [];
+            }
+            continue;
+          }
+          const pStart = a.p + (b.p - a.p) * clipped.t0;
+          const pEnd = a.p + (b.p - a.p) * clipped.t1;
+
+          if (currentRun.length === 0) {
+            if (runs.length > 0) {
+              const prevRun = runs[runs.length - 1];
+              const prevTail = prevRun[prevRun.length - 1];
+              if (
+                el.type === "freedraw" &&
+                Math.hypot(clipped.x1 - prevTail.x, clipped.y1 - prevTail.y) <= 28
+              ) {
+                currentRun = runs.pop()!;
+              }
+            }
+            if (currentRun.length === 0 || Math.hypot(clipped.x1 - currentRun[currentRun.length - 1].x, clipped.y1 - currentRun[currentRun.length - 1].y) >= 0.3) {
+              currentRun.push({ x: clipped.x1, y: clipped.y1, p: pStart });
+            }
+          } else {
+            const tail = currentRun[currentRun.length - 1];
+            if (Math.hypot(clipped.x1 - tail.x, clipped.y1 - tail.y) >= 0.3) {
+              currentRun.push({ x: clipped.x1, y: clipped.y1, p: pStart });
+            }
+          }
+          const last = currentRun[currentRun.length - 1];
+          if (!last || Math.hypot(clipped.x2 - last.x, clipped.y2 - last.y) >= 0.25 || i === worldPts.length - 2) {
+            currentRun.push({ x: clipped.x2, y: clipped.y2, p: pEnd });
+          }
+        }
+        if (currentRun.length > 0) {
+          runs.push(currentRun);
+        }
+      }
+
+      // Keep the primary (largest) clipped run inside the same element ID to keep 1-step Undo exact
+      let bestRun: RunPt[] = runs[0] ?? [];
+      for (let i = 1; i < runs.length; i++) {
+        if (runs[i].length > bestRun.length) {
+          bestRun = runs[i];
+        }
+      }
+
+      if (bestRun.length === 0) {
+        changed = true;
+        return {
+          ...el,
+          isDeleted: true,
+          version: (el.version ?? 1) + 1,
+          versionNonce: ((el.versionNonce ?? 1) + 1) | 0,
+          updated: now,
+        };
+      }
+
+      const originX = bestRun[0].x;
+      const originY = bestRun[0].y;
+      const relPts = bestRun.map(
+        (pt) => [pt.x - originX, pt.y - originY] as readonly [number, number]
+      );
+      let rMinX = Infinity;
+      let rMinY = Infinity;
+      let rMaxX = -Infinity;
+      let rMaxY = -Infinity;
+      for (const [dx, dy] of relPts) {
+        if (dx < rMinX) rMinX = dx;
+        if (dy < rMinY) rMinY = dy;
+        if (dx > rMaxX) rMaxX = dx;
+        if (dy > rMaxY) rMaxY = dy;
+      }
+
+      changed = true;
+      const updatedEl: ExcalidrawElement = {
+        ...el,
+        x: originX,
+        y: originY,
+        width: Math.max(1, rMaxX - rMinX),
+        height: Math.max(1, rMaxY - rMinY),
+        points: relPts as never,
+        ...(el.type === "freedraw" && Array.isArray(linearEl.pressures)
+          ? { pressures: bestRun.map((pt) => pt.p) }
+          : {}),
+        version: (el.version ?? 1) + 1,
+        versionNonce: ((el.versionNonce ?? 1) + 1) | 0,
+        updated: now,
+      };
+      return updatedEl;
+    }
+
+    // Boxes: text/image shift inside page without squashing; shapes clip/shift cleanly
+    const pageInnerW = maxX - minX;
+    const pageInnerH = maxY - minY;
+    const x = el.x;
+    const y = el.y;
+    const w = el.width;
+    const h = el.height;
+
+    if (
+      x >= minX - 0.1 &&
+      y >= minY - 0.1 &&
+      x + w <= maxX + 0.1 &&
+      y + h <= maxY + 0.1
+    ) {
+      return el;
+    }
+
+    changed = true;
+    if (el.type === "text" || el.type === "image") {
+      const nextX = Math.max(minX, Math.min(Math.max(minX, maxX - w), x));
+      const nextY = Math.max(minY, Math.min(Math.max(minY, maxY - h), y));
+      return {
+        ...el,
+        x: nextX,
+        y: nextY,
+        version: (el.version ?? 1) + 1,
+        versionNonce: ((el.versionNonce ?? 1) + 1) | 0,
+        updated: now,
+      };
+    }
+
+    // Geometric shape (rectangle, diamond, ellipse, frame): clip intersecting box when >= 10px, else shift
+    const ix1 = Math.max(minX, x);
+    const iy1 = Math.max(minY, y);
+    const ix2 = Math.min(maxX, x + w);
+    const iy2 = Math.min(maxY, y + h);
+    const iw = ix2 - ix1;
+    const ih = iy2 - iy1;
+    if (iw >= 10 && ih >= 10) {
+      return {
+        ...el,
+        x: ix1,
+        y: iy1,
+        width: Math.min(pageInnerW, iw),
+        height: Math.min(pageInnerH, ih),
+        version: (el.version ?? 1) + 1,
+        versionNonce: ((el.versionNonce ?? 1) + 1) | 0,
+        updated: now,
+      };
+    }
+
+    const clampedW = Math.min(w, pageInnerW);
+    const clampedH = Math.min(h, pageInnerH);
+    const shiftedX = Math.max(minX, Math.min(maxX - clampedW, x));
+    const shiftedY = Math.max(minY, Math.min(maxY - clampedH, y));
+    return {
+      ...el,
+      x: shiftedX,
+      y: shiftedY,
+      width: clampedW,
+      height: clampedH,
+      version: (el.version ?? 1) + 1,
+      versionNonce: ((el.versionNonce ?? 1) + 1) | 0,
+      updated: now,
+    };
+  });
+
+  return { elements: nextElements, changed };
+}

@@ -15,13 +15,42 @@ import {
   LazyPdfDeckManager,
   PAGE_GAP_PX,
   createPageFrameElement,
+  findPageIndexAtPoint,
   getPageBounds,
   syncPaperFrames,
 } from "../tools/pageManager";
 import type { ViewportStore } from "./useViewportStore";
 
+export function computeFitPageTransform(
+  pageIndex: number,
+  pageConfig: ExcaliNotePageConfig,
+  stageWidth: number,
+  stageHeight: number
+): { zoom: number; scrollX: number; scrollY: number } {
+  const clamped = Math.max(0, Math.min(pageConfig.pageCount - 1, pageIndex));
+  const bounds = getPageBounds(clamped, pageConfig.pageWidthPx, pageConfig.pageHeightPx);
+  const padX = Math.min(28, Math.max(12, stageWidth * 0.04));
+  const padTop = 16;
+  const padBottom = 56;
+  const availW = Math.max(140, stageWidth - padX * 2);
+  const availH = Math.max(140, stageHeight - padTop - padBottom);
+  const fitZoom = Math.max(
+    0.1,
+    Math.min(
+      5,
+      Math.min(availW / pageConfig.pageWidthPx, availH / pageConfig.pageHeightPx)
+    )
+  );
+  const centerViewportY = padTop + availH / 2;
+  const scrollX = (stageWidth / fitZoom - pageConfig.pageWidthPx) / 2;
+  const scrollY =
+    centerViewportY / fitZoom - (bounds.y + pageConfig.pageHeightPx / 2);
+  return { zoom: fitZoom, scrollX, scrollY };
+}
+
 export interface UsePageDeckOptions {
   apiRef: React.MutableRefObject<ExcalidrawImperativeAPI | null>;
+  stageRef?: React.RefObject<HTMLDivElement>;
   assetLoader: LocalAssetLoader;
   assetManager: VaultAssetManager;
   notePath?: string;
@@ -37,6 +66,7 @@ export interface UsePageDeckOptions {
 
 export function usePageDeck({
   apiRef,
+  stageRef,
   assetLoader,
   assetManager,
   notePath,
@@ -110,7 +140,9 @@ export function usePageDeck({
       const vp = api.getAppState();
       const zoom = vp.zoom.value || 1;
       const stageWidth =
-        typeof window !== "undefined" ? window.innerWidth : cfg.pageWidthPx + 80;
+        stageRef?.current?.clientWidth ||
+        vp.width ||
+        (typeof window !== "undefined" ? window.innerWidth : cfg.pageWidthPx + 80);
       const scrollX = (stageWidth / zoom - cfg.pageWidthPx) / 2;
       const scrollY = -bounds.y + 32 / zoom;
       api.updateScene({
@@ -122,7 +154,60 @@ export function usePageDeck({
         .ensureVisibleWindowHydrated(clamped, api.getSceneElements(), api)
         .catch(() => {});
     },
-    [apiRef, pageConfigRef, pdfDeckManager]
+    [apiRef, pageConfigRef, pdfDeckManager, stageRef]
+  );
+
+  const handleFitPageToScreen = useCallback(
+    (index = currentPageIndexRef.current) => {
+      const api = apiRef.current;
+      const cfg = pageConfigRef.current;
+      if (!api || cfg.mode !== "page") return false;
+      const clamped = Math.max(0, Math.min(cfg.pageCount - 1, index));
+      const st = api.getAppState();
+      const stageW =
+        stageRef?.current?.clientWidth ||
+        st.width ||
+        (typeof window !== "undefined" ? window.innerWidth : 900);
+      const stageH =
+        stageRef?.current?.clientHeight ||
+        st.height ||
+        (typeof window !== "undefined" ? window.innerHeight : 700);
+      const fit = computeFitPageTransform(clamped, cfg, stageW, stageH);
+      api.updateScene({
+        appState: {
+          zoom: { value: fit.zoom as never },
+          scrollX: fit.scrollX,
+          scrollY: fit.scrollY,
+          selectedElementIds: {},
+        },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+      setCurrentPageIndex(clamped);
+      void pdfDeckManager
+        .ensureVisibleWindowHydrated(clamped, api.getSceneElements(), api)
+        .catch(() => {});
+      return true;
+    },
+    [apiRef, pageConfigRef, pdfDeckManager, stageRef]
+  );
+
+  const handleFitPageAtClientPoint = useCallback(
+    (clientX: number, clientY: number): boolean => {
+      const api = apiRef.current;
+      const cfg = pageConfigRef.current;
+      if (!api || cfg.mode !== "page") return false;
+      const rect = stageRef?.current?.getBoundingClientRect();
+      const st = api.getAppState();
+      const zoom = st.zoom?.value || 1;
+      const localX = rect ? clientX - rect.left : clientX - (st.offsetLeft || 0);
+      const localY = rect ? clientY - rect.top : clientY - (st.offsetTop || 0);
+      const sceneX = localX / zoom - st.scrollX;
+      const sceneY = localY / zoom - st.scrollY;
+      const pageIdx = findPageIndexAtPoint(sceneX, sceneY, cfg, 6);
+      if (pageIdx < 0) return false;
+      return handleFitPageToScreen(pageIdx);
+    },
+    [apiRef, handleFitPageToScreen, pageConfigRef, stageRef]
   );
 
   const handleAddPage = useCallback(async () => {
@@ -563,6 +648,8 @@ export function usePageDeck({
     currentPageIndex,
     pdfDeckManager,
     handleJumpToPage,
+    handleFitPageToScreen,
+    handleFitPageAtClientPoint,
     handleAddPage,
     handleDuplicatePage,
     handleDeletePage,

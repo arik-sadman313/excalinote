@@ -46,6 +46,11 @@
   height: 100%;
   display: flex;
   flex-direction: column;
+  touch-action: none;
+}
+
+.excalinote-root .excalidraw .interactive {
+  touch-action: none;
 }
 
 .excalinote-root .en-excalidraw-wrap {

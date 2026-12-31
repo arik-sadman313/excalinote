@@ -51,7 +51,12 @@ import { buildCompassArcElement } from "../tools/compassController";
 import { recomputeDimensionsForScene } from "../tools/dimensionTools";
 import { renderGraphToSvgDataUrl } from "../tools/graphTool";
 import { renderLatexToImageDataUrl } from "../tools/latexTool";
-import { syncPaperFrames } from "../tools/pageManager";
+import {
+  constrainElementsToPages,
+  findPageIndexAtPoint,
+  syncPaperFrames,
+} from "../tools/pageManager";
+import { isInteractiveUiTarget } from "../core/inputUtils";
 import { mapTipStyleToExcalidraw } from "../tools/strokeStabilizer";
 import type { LiveDocumentSnapshot } from "../views/ExcaliNoteView";
 import { CanvasScrollbars } from "./CanvasScrollbars";
@@ -327,6 +332,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
 
   const pageDeck = usePageDeck({
     apiRef,
+    stageRef,
     assetLoader,
     assetManager,
     notePath: file?.path,
@@ -681,6 +687,25 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         return;
       }
 
+      if (
+        !isHydratingRef.current &&
+        pageConfigRef.current.mode === "page" &&
+        !appState.newElement &&
+        !appState.resizingElement &&
+        !appState.selectedElementsAreBeingDragged &&
+        !appState.isRotating &&
+        !appState.editingTextElement
+      ) {
+        const constrained = constrainElementsToPages(elements, pageConfigRef.current);
+        if (constrained.changed) {
+          apiRef.current?.updateScene({
+            elements: constrained.elements,
+            captureUpdate: CaptureUpdateAction.NEVER,
+          });
+          return;
+        }
+      }
+
       const nextKey = computeElementsRevisionKey(elements);
       if (nextKey !== prevElementsKeyRef.current) {
         prevElementsKeyRef.current = nextKey;
@@ -846,6 +871,53 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
     const stageEl = stageRef.current;
     if (!rootEl || !stageEl) return;
 
+    let lastPageMarginToastAt = 0;
+    const PAGE_MODE_DRAWING_TOOLS = new Set<PrimaryToolId>([
+      "pen",
+      "highlighter",
+      "fill",
+      "text",
+      "latex",
+      "ex-rectangle",
+      "diamond",
+      "ellipse",
+      "arrow",
+      "frame",
+      "line",
+      "circle",
+      "triangle",
+      "rectangle",
+      "polygon",
+    ]);
+
+    const onStagePageBoundsGuard = (e: PointerEvent) => {
+      if (pageConfigRef.current.mode !== "page") return;
+      if (isInteractiveUiTarget(e.target)) return;
+      if (hasBlockingPopover()) return;
+      // Never block touch (preserves 1-finger pan and 2-finger pinch-zoom everywhere)
+      if (e.pointerType !== "pen" && e.pointerType !== "mouse") return;
+      if (e.button !== 0 || (e.buttons & 32) !== 0) return;
+      if (!PAGE_MODE_DRAWING_TOOLS.has(activeToolRef.current)) return;
+
+      const api = apiRef.current;
+      if (!api) return;
+      const rect = stageEl.getBoundingClientRect();
+      const st = api.getAppState();
+      const zoom = st.zoom?.value || 1;
+      const sceneX = (e.clientX - rect.left) / zoom - st.scrollX;
+      const sceneY = (e.clientY - rect.top) / zoom - st.scrollY;
+      if (findPageIndexAtPoint(sceneX, sceneY, pageConfigRef.current, 2) === -1) {
+        e.preventDefault();
+        e.stopPropagation();
+        const now = Date.now();
+        if (now - lastPageMarginToastAt > 2500) {
+          lastPageMarginToastAt = now;
+          showToast("Page Mode: write inside the page", 1400);
+        }
+      }
+    };
+    stageEl.addEventListener("pointerdown", onStagePageBoundsGuard, { capture: true });
+
     const cleanupHistory = observeExcalidrawHistory(rootEl, (flags) => {
       setCanUndo(flags.canUndo);
       setCanRedo(flags.canRedo);
@@ -915,6 +987,9 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
     });
 
     return () => {
+      stageEl.removeEventListener("pointerdown", onStagePageBoundsGuard, {
+        capture: true,
+      });
       cleanupHistory();
       cleanupInput();
       cleanupShortcuts();
@@ -1839,6 +1914,8 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
             onApiReady={handleApiReady}
             onSceneChange={handleSceneChange}
             onEditableElementDoubleTap={handleEditableElementDoubleTap}
+            onEmptyPageDoubleTap={pageDeck.handleFitPageAtClientPoint}
+            isBlockingPopover={hasBlockingPopover}
             onExternalToolSync={(t) => setActiveTool(t)}
             onLibraryChange={handleLibraryChange}
           >
@@ -1965,7 +2042,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         onResetZoom={() => handleSetZoomExact(1)}
         onSetZoom={handleSetZoomExact}
         onFitToContent={handleFitToContent}
-        onFitToPage={() => pageDeck.handleJumpToPage(pageDeck.currentPageIndex)}
+        onFitToPage={() => pageDeck.handleFitPageToScreen(pageDeck.currentPageIndex)}
         isPageMode={pageConfig.mode === "page"}
         menuOpen={openPopover === "zoom-menu"}
         onToggleMenu={(nextOpen) => activatePopover(nextOpen ? "zoom-menu" : "none")}

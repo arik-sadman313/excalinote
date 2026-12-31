@@ -79,6 +79,7 @@ export function useCoreWritingController(deps: CoreWritingControllerDeps): void 
     }
 
     let activePointerId: number | null = null;
+    const activeTouchIds = new Set<number>();
     let eraserBeforeSnapshot: readonly ExcalidrawElement[] | null = null;
     let eraserWorkingElements: ExcalidrawElement[] | null = null;
     let eraserChanged = false;
@@ -171,6 +172,14 @@ export function useCoreWritingController(deps: CoreWritingControllerDeps): void 
       if (isInteractiveUiTarget(e.target)) return;
       const cur = latestRef.current.deps;
       if (cur.hasBlockingPopover()) return;
+      if (e.pointerType === "touch") {
+        activeTouchIds.add(e.pointerId);
+        if (activeTouchIds.size >= 2) {
+          // Multi-touch started (pinch/zoom): cancel any partial 1-finger touch op cleanly
+          cleanupActiveOperation(false);
+          return;
+        }
+      }
       if (cur.state.stylusOnly && e.pointerType === "touch") return;
       if (e.button !== 0 && e.pointerType === "mouse") return;
       if (activePointerId !== null) return;
@@ -328,11 +337,13 @@ export function useCoreWritingController(deps: CoreWritingControllerDeps): void 
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType === "touch") activeTouchIds.delete(e.pointerId);
       if (activePointerId !== null && e.pointerId !== activePointerId) return;
       cleanupActiveOperation(true);
     };
 
     const onPointerCancel = (e: PointerEvent) => {
+      if (e.pointerType === "touch") activeTouchIds.delete(e.pointerId);
       if (activePointerId !== null && e.pointerId !== activePointerId) return;
       cleanupActiveOperation(false);
     };
@@ -345,7 +356,10 @@ export function useCoreWritingController(deps: CoreWritingControllerDeps): void 
       }
     };
 
-    const onWindowBlur = () => cleanupActiveOperation(false);
+    const onWindowBlur = () => {
+      activeTouchIds.clear();
+      cleanupActiveOperation(false);
+    };
 
     stageEl.addEventListener("pointerdown", onPointerDown, { capture: true });
     window.addEventListener("pointermove", onPointerMove);

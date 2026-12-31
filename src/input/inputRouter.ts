@@ -64,13 +64,14 @@ export function attachInputRouter(
 
   let panPointerId: number | null = null;
   let isOneFingerPanning = false;
+  let isPinching = false;
+  let suppressTouchUntilAllUp = false;
+  let prevPinchCenter: { x: number; y: number } | null = null;
+  let prevPinchDist = 0;
   let lastBarrelDownTime = 0;
+  const handledStageMoves = new WeakSet<Event>();
 
-  const stopOneFingerPan = () => {
-    const wasPanning = isOneFingerPanning;
-    panPointerId = null;
-    isOneFingerPanning = false;
-    if (!wasPanning) return;
+  const clearShouldCacheIgnoreZoom = () => {
     const api = callbacks.getApi();
     if (!api) return;
     const st = api.getAppState();
@@ -82,11 +83,44 @@ export function attachInputRouter(
     }
   };
 
+  const stopOneFingerPan = () => {
+    const wasPanning = isOneFingerPanning;
+    panPointerId = null;
+    isOneFingerPanning = false;
+    if (!wasPanning) return;
+    clearShouldCacheIgnoreZoom();
+  };
+
+  const resetPinch = () => {
+    const wasPinching = isPinching;
+    isPinching = false;
+    prevPinchCenter = null;
+    prevPinchDist = 0;
+    if (wasPinching) {
+      clearShouldCacheIgnoreZoom();
+    }
+  };
+
   const resetAll = () => {
     activeTouches.clear();
     tapGroup.active = false;
     tapGroup.cancelled = false;
+    suppressTouchUntilAllUp = false;
     stopOneFingerPan();
+    resetPinch();
+  };
+
+  const initPinchFromActiveTouches = () => {
+    const pts = Array.from(activeTouches.values());
+    if (pts.length !== 2) return;
+    const [p1, p2] = pts;
+    prevPinchDist = Math.max(8, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+    prevPinchCenter = {
+      x: (p1.x + p2.x) / 2,
+      y: (p1.y + p2.y) / 2,
+    };
+    isPinching = true;
+    suppressTouchUntilAllUp = true;
   };
 
   const onPointerDownCapture = (e: PointerEvent) => {
@@ -141,26 +175,41 @@ export function attachInputRouter(
         maxDisplacement: 0,
         startedWithBlockingPopover: Boolean(callbacks.hasBlockingPopover?.()),
       };
+      isPinching = false;
+      prevPinchCenter = null;
+      prevPinchDist = 0;
 
       // Candidate for 1-finger touch pan in Stylus Only mode.
       // Intentionally do NOT call stopPropagation() so Excalidraw sees finger 1
-      // if a 2nd finger lands right after for native pinch-zoom.
+      // if a 2nd finger lands right after.
       const touchPans = callbacks.touchPansInStylusOnly?.() ?? true;
-      if (callbacks.isStylusOnly() && touchPans) {
+      if (callbacks.isStylusOnly() && touchPans && !suppressTouchUntilAllUp) {
         panPointerId = e.pointerId;
         isOneFingerPanning = false;
       }
-    } else {
-      // Multi-touch started: hand off completely to Excalidraw native pinch-zoom/pan.
+    } else if (activeTouches.size === 2) {
       if (activeTouches.size > tapGroup.maxTouches) {
         tapGroup.maxTouches = activeTouches.size;
       }
       stopOneFingerPan();
+      initPinchFromActiveTouches();
+    } else {
+      if (activeTouches.size > tapGroup.maxTouches) {
+        tapGroup.maxTouches = activeTouches.size;
+      }
+      suppressTouchUntilAllUp = true;
+      stopOneFingerPan();
+      resetPinch();
     }
   };
 
-  const onPointerMove = (e: PointerEvent) => {
+  const processTouchMove = (e: PointerEvent, fromStageCapture: boolean) => {
     if (e.pointerType !== "touch") return;
+    if (handledStageMoves.has(e)) return;
+    if (fromStageCapture) {
+      handledStageMoves.add(e);
+    }
+
     const pt = activeTouches.get(e.pointerId);
     if (!pt) return;
 
@@ -174,7 +223,75 @@ export function attachInputRouter(
       tapGroup.maxDisplacement = totalDisp;
     }
 
-    // Strictly single-finger pan in Stylus Only mode. Never hijack >= 2 fingers.
+    // Two-finger pinch-zoom + focal pan (works across ALL tools including Pen & Stylus Only!)
+    // Excalidraw 0.18.1 skips zoom (`scaleFactor = 1`) in freedraw+penMode, so we handle it cleanly here.
+    if (isPinching && activeTouches.size === 2) {
+      if (fromStageCapture) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      const pts = Array.from(activeTouches.values());
+      const [p1, p2] = pts;
+      const curDist = Math.max(8, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      const curCenter = {
+        x: (p1.x + p2.x) / 2,
+        y: (p1.y + p2.y) / 2,
+      };
+      if (!prevPinchCenter || prevPinchDist <= 0) {
+        prevPinchDist = curDist;
+        prevPinchCenter = curCenter;
+        return;
+      }
+      const distDelta = Math.abs(curDist - prevPinchDist);
+      const centerDelta = Math.hypot(
+        curCenter.x - prevPinchCenter.x,
+        curCenter.y - prevPinchCenter.y
+      );
+      if (distDelta < 1.5 && centerDelta < 1.5) {
+        return;
+      }
+
+      const api = callbacks.getApi();
+      if (api) {
+        const st = api.getAppState();
+        const curZoom = st.zoom?.value || 1;
+        const ratio = curDist / Math.max(8, prevPinchDist);
+        const nextZoom = Math.max(0.1, Math.min(5, curZoom * ratio));
+        const rect = stageEl.getBoundingClientRect();
+        const localPrevX = prevPinchCenter.x - rect.left;
+        const localPrevY = prevPinchCenter.y - rect.top;
+        const localCurX = curCenter.x - rect.left;
+        const localCurY = curCenter.y - rect.top;
+        const sceneAnchorX = localPrevX / curZoom - st.scrollX;
+        const sceneAnchorY = localPrevY / curZoom - st.scrollY;
+        const nextScrollX = localCurX / nextZoom - sceneAnchorX;
+        const nextScrollY = localCurY / nextZoom - sceneAnchorY;
+        api.updateScene({
+          appState: {
+            zoom: { value: nextZoom as never },
+            scrollX: nextScrollX,
+            scrollY: nextScrollY,
+            selectionElement: null,
+            shouldCacheIgnoreZoom: true,
+          },
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      }
+      prevPinchDist = curDist;
+      prevPinchCenter = curCenter;
+      return;
+    }
+
+    if (activeTouches.size >= 2 || suppressTouchUntilAllUp) {
+      if (fromStageCapture) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      stopOneFingerPan();
+      return;
+    }
+
+    // Strictly single-finger pan in Stylus Only mode.
     const touchPans = callbacks.touchPansInStylusOnly?.() ?? true;
     if (
       activeTouches.size === 1 &&
@@ -204,10 +321,11 @@ export function attachInputRouter(
           });
         }
       }
-    } else if (activeTouches.size >= 2) {
-      stopOneFingerPan();
     }
   };
+
+  const onStagePointerMoveCapture = (e: PointerEvent) => processTouchMove(e, true);
+  const onWindowPointerMove = (e: PointerEvent) => processTouchMove(e, false);
 
   const finishTouchPointer = (e: PointerEvent, isCancel: boolean) => {
     if (e.pointerType !== "touch") return;
@@ -222,7 +340,12 @@ export function attachInputRouter(
 
     activeTouches.delete(e.pointerId);
 
+    if (activeTouches.size < 2 && isPinching) {
+      resetPinch();
+    }
+
     if (activeTouches.size === 0) {
+      suppressTouchUntilAllUp = false;
       const now = typeof performance !== "undefined" ? performance.now() : Date.now();
       const duration = now - tapGroup.startTime;
       const undoEnabled = callbacks.twoFingerTapUndo?.() ?? true;
@@ -249,9 +372,17 @@ export function attachInputRouter(
     }
   };
 
+  const onDocumentGesture = (e: Event) => {
+    if (activeTouches.size > 0 || isPinching || suppressTouchUntilAllUp) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
   const onPointerUp = (e: PointerEvent) => finishTouchPointer(e, false);
   const onPointerCancel = (e: PointerEvent) => finishTouchPointer(e, true);
   const onLostPointerCapture = (e: PointerEvent) => finishTouchPointer(e, true);
+  const onTouchCancel = () => resetAll();
   const onVisibilityChange = () => {
     if (typeof document !== "undefined" && document.hidden) {
       resetAll();
@@ -259,19 +390,45 @@ export function attachInputRouter(
   };
 
   stageEl.addEventListener("pointerdown", onPointerDownCapture, { capture: true });
-  window.addEventListener("pointermove", onPointerMove, { passive: true });
+  stageEl.addEventListener("pointermove", onStagePointerMoveCapture, {
+    capture: true,
+    passive: false,
+  });
+  window.addEventListener("pointermove", onWindowPointerMove, { passive: true });
   window.addEventListener("pointerup", onPointerUp, { passive: true });
   window.addEventListener("pointercancel", onPointerCancel, { passive: true });
-  stageEl.addEventListener("lostpointercapture", onLostPointerCapture);
+  stageEl.addEventListener("lostpointercapture", onLostPointerCapture, { capture: true });
+  window.addEventListener("touchcancel", onTouchCancel, { passive: true });
+  document.addEventListener("gesturestart", onDocumentGesture, {
+    capture: true,
+    passive: false,
+  });
+  document.addEventListener("gesturechange", onDocumentGesture, {
+    capture: true,
+    passive: false,
+  });
+  document.addEventListener("gestureend", onDocumentGesture, {
+    capture: true,
+    passive: false,
+  });
   window.addEventListener("blur", resetAll);
   document.addEventListener("visibilitychange", onVisibilityChange);
 
   return () => {
     stageEl.removeEventListener("pointerdown", onPointerDownCapture, { capture: true });
-    window.removeEventListener("pointermove", onPointerMove);
+    stageEl.removeEventListener("pointermove", onStagePointerMoveCapture, {
+      capture: true,
+    });
+    window.removeEventListener("pointermove", onWindowPointerMove);
     window.removeEventListener("pointerup", onPointerUp);
     window.removeEventListener("pointercancel", onPointerCancel);
-    stageEl.removeEventListener("lostpointercapture", onLostPointerCapture);
+    stageEl.removeEventListener("lostpointercapture", onLostPointerCapture, {
+      capture: true,
+    });
+    window.removeEventListener("touchcancel", onTouchCancel);
+    document.removeEventListener("gesturestart", onDocumentGesture, { capture: true });
+    document.removeEventListener("gesturechange", onDocumentGesture, { capture: true });
+    document.removeEventListener("gestureend", onDocumentGesture, { capture: true });
     window.removeEventListener("blur", resetAll);
     document.removeEventListener("visibilitychange", onVisibilityChange);
     resetAll();
