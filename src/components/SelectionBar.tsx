@@ -6,6 +6,7 @@ import {
   Lock,
   Unlock,
   Trash2,
+  SlidersHorizontal,
 } from "lucide-react";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { sceneToViewport, type ViewportTransformState } from "../core/coordTransform";
@@ -125,6 +126,7 @@ interface SelectionBarProps {
   onDuplicate: () => void;
   onToggleLock: () => void;
   onDelete: () => void;
+  onToggleInspector?: () => void;
 }
 
 const DEFAULT_VP: ViewportTransformState = { scrollX: 0, scrollY: 0, zoom: 1 };
@@ -142,6 +144,7 @@ export const SelectionBar: React.FC<SelectionBarProps> = ({
   onDuplicate,
   onToggleLock,
   onDelete,
+  onToggleInspector,
 }) => {
   const [colorOpen, setColorOpen] = useState(false);
   const [sizeOpen, setSizeOpen] = useState(false);
@@ -275,6 +278,16 @@ export const SelectionBar: React.FC<SelectionBarProps> = ({
       <button type="button" className="en-sel-btn" onClick={onDuplicate} title="Duplicate">
         <Copy size={14} strokeWidth={1.9} />
       </button>
+      {onToggleInspector && (
+        <button
+          type="button"
+          className="en-sel-btn"
+          onClick={onToggleInspector}
+          title="Excalidraw Properties (Fill, Dash, Layers, Group, Align)"
+        >
+          <SlidersHorizontal size={14} strokeWidth={1.9} />
+        </button>
+      )}
       <button
         type="button"
         className={`en-sel-btn ${allLocked ? "is-active" : ""}`}

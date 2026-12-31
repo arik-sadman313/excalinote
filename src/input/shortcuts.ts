@@ -22,6 +22,11 @@ const SINGLE_KEY_TOOL_MAP: Record<string, PrimaryToolId> = {
   v: "select",
   h: "hand",
   p: "pen",
+  r: "ex-rectangle",
+  d: "diamond",
+  o: "ellipse",
+  a: "arrow",
+  f: "frame",
   l: "lasso",
   e: "eraser",
   t: "text",
@@ -34,7 +39,7 @@ const PEN_NUMBER_KEYS: Record<string, number> = {
 };
 
 // Keys that Excalidraw uses internally for tool switching when container has focus;
-// intercept them when unfocused UI isn't active so React's activeTool never desyncs.
+// route known ExcaliNote + Excalidraw diagramming keys through React so toolbar highlights stay synced.
 const EXCALIDRAW_TOOL_KEYS = new Set([
   "v",
   "h",
@@ -48,17 +53,9 @@ const EXCALIDRAW_TOOL_KEYS = new Set([
   "t",
   "f",
   "k",
-  "q",
-  "0",
   "1",
   "2",
   "3",
-  "4",
-  "5",
-  "6",
-  "7",
-  "8",
-  "9",
 ]);
 
 /**

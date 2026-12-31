@@ -6,6 +6,7 @@ import type {
   BinaryFiles,
   ExcalidrawImperativeAPI,
   ExcalidrawInitialDataState,
+  LibraryItems,
   Zoom,
 } from "@excalidraw/excalidraw/types";
 import { parseCustomData } from "../core/customData";
@@ -17,7 +18,7 @@ import type { ViewportStore } from "../hooks/useViewportStore";
 export const EXCALIDRAW_UI_OPTIONS = {
   canvasActions: {
     changeViewBackgroundColor: false,
-    clearCanvas: false,
+    clearCanvas: true,
     export: false,
     loadScene: false,
     saveAsImage: false,
@@ -69,6 +70,7 @@ export interface ExcalidrawStageProps {
     clientY: number
   ) => void;
   onExternalToolSync?: (tool: PrimaryToolId) => void;
+  onLibraryChange?: (items: LibraryItems) => void;
   children?: React.ReactNode;
 }
 
@@ -108,7 +110,7 @@ function isExcaliNoteEditable(el: ExcalidrawElement): boolean {
   if (custom?.kind === "dimension-length" || custom?.kind === "dimension-angle") {
     return false;
   }
-  if (el.type === "text" && custom?.kind !== "page-frame") {
+  if (el.type === "text" && custom?.kind !== "page-frame" && !el.containerId) {
     return true;
   }
   return false;
@@ -147,6 +149,7 @@ export const ExcalidrawStage: React.FC<ExcalidrawStageProps> = React.memo(
     onSceneChange,
     onEditableElementDoubleTap,
     onExternalToolSync,
+    onLibraryChange,
     children,
   }) => {
     const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
@@ -164,6 +167,12 @@ export const ExcalidrawStage: React.FC<ExcalidrawStageProps> = React.memo(
     onEditableDoubleTapRef.current = onEditableElementDoubleTap;
     const onExternalToolSyncRef = useRef(onExternalToolSync);
     onExternalToolSyncRef.current = onExternalToolSync;
+    const onLibraryChangeRef = useRef(onLibraryChange);
+    onLibraryChangeRef.current = onLibraryChange;
+
+    const handleLibraryChange = useCallback((items: LibraryItems) => {
+      onLibraryChangeRef.current?.(items);
+    }, []);
 
     const renderTopRightUI = useCallback(() => null, []);
 
@@ -230,6 +239,25 @@ export const ExcalidrawStage: React.FC<ExcalidrawStageProps> = React.memo(
             }
             if (exTool === "hand" && current !== "hand") {
               onExternalToolSyncRef.current?.("hand");
+            } else if (
+              exTool === "selection" &&
+              (current === "ex-rectangle" ||
+                current === "diamond" ||
+                current === "ellipse" ||
+                current === "arrow" ||
+                current === "frame")
+            ) {
+              onExternalToolSyncRef.current?.("select");
+            } else if (exTool === "rectangle" && current !== "ex-rectangle") {
+              onExternalToolSyncRef.current?.("ex-rectangle");
+            } else if (exTool === "diamond" && current !== "diamond") {
+              onExternalToolSyncRef.current?.("diamond");
+            } else if (exTool === "ellipse" && current !== "ellipse") {
+              onExternalToolSyncRef.current?.("ellipse");
+            } else if (exTool === "arrow" && current !== "arrow") {
+              onExternalToolSyncRef.current?.("arrow");
+            } else if (exTool === "frame" && current !== "frame") {
+              onExternalToolSyncRef.current?.("frame");
             } else if (
               exTool === "freedraw" &&
               current !== "pen" &&
@@ -401,6 +429,7 @@ export const ExcalidrawStage: React.FC<ExcalidrawStageProps> = React.memo(
             theme={excalidrawTheme}
             onChange={handleChange}
             onScrollChange={handleScrollChange}
+            onLibraryChange={handleLibraryChange}
             renderTopRightUI={renderTopRightUI}
             UIOptions={EXCALIDRAW_UI_OPTIONS}
             detectScroll={false}

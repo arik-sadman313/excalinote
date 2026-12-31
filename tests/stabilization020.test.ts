@@ -17,6 +17,8 @@ import { attachShortcuts } from "../src/input/shortcuts";
 import { applyVectorEraserAtPoint, doesCircleHitElement } from "../src/tools/vectorEraser";
 import { rotateElementsAroundCommonCenter } from "../src/components/SelectionBar";
 import { ExcaliNoteView } from "../src/views/ExcaliNoteView";
+import ExcaliNotePlugin from "../src/main";
+import { ExportPopover } from "../src/components/ExportPopover";
 import { createDefaultDocument, pruneOrphanedBinaryFiles } from "../src/core/fileFormat";
 import { SceneStore } from "../src/core/sceneStore";
 import { CadToolsModule } from "../src/modules/cad/CadToolsModule";
@@ -334,8 +336,9 @@ describe("0.2.0 Architecture Stabilization Verification", () => {
     store.dispose();
   });
 
-  it("defaults cadBetaEnabled to false, gates CadToolsModule & PrimaryToolbar toggle, and keeps ViewportStore zero-re-render safe", () => {
-    expect(DEFAULT_SETTINGS.cadBetaEnabled).toBe(false);
+  it("defaults cadBetaEnabled to true, gates CadToolsModule & PrimaryToolbar when disabled, and keeps ViewportStore zero-re-render safe", () => {
+    expect(DEFAULT_SETTINGS.cadBetaEnabled).toBe(true);
+    expect(DEFAULT_SETTINGS.settingsSchemaVersion).toBe(2);
     expect(DEFAULT_SETTINGS.strokeSmoothing).toBe(false);
 
     const cadOffHtml = renderToStaticMarkup(
@@ -413,8 +416,46 @@ describe("0.2.0 Architecture Stabilization Verification", () => {
         onExportPdf: vi.fn(),
       })
     );
-    expect(primaryDefaultHtml).not.toContain("en-cad-toggle-btn");
+    expect(primaryDefaultHtml).toContain("en-cad-toggle-btn");
     expect(primaryDefaultHtml).toContain('aria-label="Hand / Pan Tool"');
+
+    const primaryDisabledHtml = renderToStaticMarkup(
+      React.createElement(PrimaryToolbar, {
+        activeTool: "pen",
+        onSelectTool: vi.fn(),
+        drawerOpen: false,
+        onToggleDrawer: vi.fn(),
+        pageConfig: {
+          mode: "infinite",
+          pageSize: "a4-portrait",
+          pageWidthPx: 794,
+          pageHeightPx: 1123,
+          paperTheme: "dark",
+          pageCount: 1,
+        },
+        onOpenPageSettings: vi.fn(),
+        canUndo: false,
+        canRedo: false,
+        onUndo: vi.fn(),
+        onRedo: vi.fn(),
+        penPresets: DEFAULT_PEN_PRESETS,
+        activePenIndex: 0,
+        onSelectPenPreset: vi.fn(),
+        cadBetaEnabled: false,
+        geometryOpen: false,
+        onToggleGeometry: vi.fn(),
+        onOpenGraphModal: vi.fn(),
+        onInsertImage: vi.fn(),
+        onToggleThemePopover: vi.fn(),
+        themeSwatchColor: "#0b1120",
+        pressureEnabled: true,
+        onTogglePressure: vi.fn(),
+        stylusOnly: false,
+        onToggleStylusOnly: vi.fn(),
+        onExportPdf: vi.fn(),
+      })
+    );
+    expect(primaryDisabledHtml).not.toContain("en-cad-toggle-btn");
 
     const vpStore = createViewportStore({ scrollX: 0, scrollY: 0, zoom: 1 });
     let updates = 0;
@@ -585,5 +626,107 @@ describe("0.2.0 Architecture Stabilization Verification", () => {
     expect(css).toMatch(/\.excalinote-root\s+\.en-excalidraw-wrap\s*\{[\s\S]*height:\s*100%/);
     expect(shellSrc).toContain('type: "freedraw"');
     expect(shellSrc).toContain("needsInitSyncRef.current && !appState.isLoading");
+
+    // 0.2.2 regression guards: inspector gated cleanly, dark Excalidraw vars present, library not display-none'd
+    expect(css).toContain(".excalinote-root.en-show-inspector .excalidraw .Island.App-menu__left");
+    expect(css).toContain(".excalinote-root.en-dark .excalidraw");
+    expect(css).toContain("--theme-filter: none !important");
+    expect(css).not.toMatch(/\.layer-ui__library[\s\S]{0,80}display:\s*none\s*!important/);
+  });
+
+  it("0.2.2 migrates legacy cadBetaEnabled:false up to true once and routes r/d/o/a/f shape shortcuts & ExportPopover", async () => {
+    const saveDataMock = vi.fn(async () => {});
+    const v1FakePlugin = {
+      settings: { ...DEFAULT_SETTINGS },
+      loadData: vi.fn(async () => ({ cadBetaEnabled: false })),
+      saveData: saveDataMock,
+      saveSettings: ExcaliNotePlugin.prototype.saveSettings,
+    };
+    await ExcaliNotePlugin.prototype.loadSettings.call(v1FakePlugin);
+    expect(v1FakePlugin.settings.cadBetaEnabled).toBe(true);
+    expect(v1FakePlugin.settings.settingsSchemaVersion).toBe(2);
+    expect(saveDataMock).toHaveBeenCalledTimes(1);
+
+    // Explicit opt-out on schema v2+ must be respected
+    const saveDataMock2 = vi.fn(async () => {});
+    const v2FakePlugin = {
+      settings: { ...DEFAULT_SETTINGS },
+      loadData: vi.fn(async () => ({ cadBetaEnabled: false, settingsSchemaVersion: 2 })),
+      saveData: saveDataMock2,
+      saveSettings: ExcaliNotePlugin.prototype.saveSettings,
+    };
+    await ExcaliNotePlugin.prototype.loadSettings.call(v2FakePlugin);
+    expect(v2FakePlugin.settings.cadBetaEnabled).toBe(false);
+    expect(saveDataMock2).not.toHaveBeenCalled();
+
+    // Shortcuts: r, d, o, a, f map to Excalidraw shapes + frame
+    const rootEl = document.createElement("div");
+    const stageEl = document.createElement("div");
+    rootEl.appendChild(stageEl);
+    document.body.appendChild(rootEl);
+
+    const selectedTools: string[] = [];
+    const cleanup = attachShortcuts(rootEl, stageEl, {
+      getApi: () => null,
+      onUndo: vi.fn(),
+      onRedo: vi.fn(),
+      onDeleteSelected: vi.fn(),
+      onEscape: vi.fn(),
+      onSelectPenPreset: vi.fn(),
+      onSelectTool: (t) => selectedTools.push(t),
+      onAdjustPenWidth: vi.fn(),
+      onCyclePenPreset: vi.fn(),
+      onTempHandStart: vi.fn(),
+      onTempHandEnd: vi.fn(),
+    });
+
+    for (const key of ["r", "d", "o", "a", "f"]) {
+      stageEl.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    }
+    cleanup();
+    rootEl.remove();
+
+    expect(selectedTools).toEqual(["ex-rectangle", "diamond", "ellipse", "arrow", "frame"]);
+
+    const onExportPng = vi.fn();
+    const onToggleGrid = vi.fn();
+    const onClearCanvas = vi.fn();
+    const popHost = document.createElement("div");
+    document.body.appendChild(popHost);
+    const popRoot = createRoot(popHost);
+    await act(async () => {
+      popRoot.render(
+        React.createElement(ExportPopover, {
+          gridEnabled: false,
+          objectsSnapEnabled: false,
+          inspectorOpen: false,
+          onExportPdf: vi.fn(),
+          onExportPng,
+          onExportSvg: vi.fn(),
+          onToggleGrid,
+          onToggleObjectsSnap: vi.fn(),
+          onToggleInspector: vi.fn(),
+          onToggleLibrary: vi.fn(),
+          onSelectFrameTool: vi.fn(),
+          onClearCanvas,
+          onClose: vi.fn(),
+        })
+      );
+    });
+    const btns = Array.from(popHost.querySelectorAll("button.en-menu-row"));
+    btns.find((b) => b.textContent?.includes("Export PNG Image"))?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true })
+    );
+    btns.find((b) => b.textContent?.includes("Excalidraw Grid"))?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true })
+    );
+    btns.find((b) => b.textContent?.includes("Clear Canvas"))?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true })
+    );
+    expect(onExportPng).toHaveBeenCalledTimes(1);
+    expect(onToggleGrid).toHaveBeenCalledTimes(1);
+    expect(onClearCanvas).toHaveBeenCalledTimes(1);
+    await act(async () => popRoot.unmount());
+    popHost.remove();
   });
 });

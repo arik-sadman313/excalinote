@@ -5,6 +5,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { PrimaryToolbar } from "../src/components/PrimaryToolbar";
 import { ZoomControl } from "../src/components/ZoomControl";
 import { GeometryToolbar } from "../src/components/GeometryToolbar";
+import { ExportPopover } from "../src/components/ExportPopover";
 import { getExcalidrawCanvasConfig, resolveTheme } from "../src/core/themes";
 import { SceneStore, type SaveStatus } from "../src/core/sceneStore";
 import { DEFAULT_PEN_PRESETS } from "../src/settings";
@@ -62,10 +63,60 @@ describe("0.1.2 UI Rendering, Theme Fidelity & Clean Hydration", () => {
     const primaryIconButtons = Array.from(
       primaryRoot.querySelectorAll("button.en-icon-btn")
     );
-    expect(primaryIconButtons.length).toBe(19);
+    expect(primaryIconButtons.length).toBe(23);
     expect(
       primaryRoot.querySelector('button[aria-label="Hand / Pan Tool"]')
     ).not.toBeNull();
+    expect(primaryRoot.querySelector("button.en-cad-toggle-btn")).not.toBeNull();
+    for (const label of ["Rectangle", "Diamond", "Ellipse", "Arrow"]) {
+      expect(primaryRoot.querySelector(`button[aria-label="${label}"]`)).not.toBeNull();
+    }
+
+    const fullPrimaryHtml = renderToStaticMarkup(
+      React.createElement(PrimaryToolbar, {
+        activeTool: "pen",
+        onSelectTool: vi.fn(),
+        drawerOpen: false,
+        onToggleDrawer: vi.fn(),
+        pageConfig: {
+          mode: "infinite",
+          pageSize: "a4-portrait",
+          pageWidthPx: 794,
+          pageHeightPx: 1123,
+          paperTheme: "dark",
+          showInfiniteGrid: true,
+          pageCount: 1,
+        },
+        onOpenPageSettings: vi.fn(),
+        canUndo: false,
+        canRedo: false,
+        onUndo: vi.fn(),
+        onRedo: vi.fn(),
+        penPresets: DEFAULT_PEN_PRESETS,
+        activePenIndex: 0,
+        onSelectPenPreset: vi.fn(),
+        cadBetaEnabled: true,
+        geometryOpen: true,
+        onToggleGeometry: vi.fn(),
+        inspectorOpen: false,
+        onToggleInspector: vi.fn(),
+        libraryOpen: false,
+        onToggleLibrary: vi.fn(),
+        onOpenGraphModal: vi.fn(),
+        onInsertImage: vi.fn(),
+        onToggleThemePopover: vi.fn(),
+        themeSwatchColor: "#0b1120",
+        pressureEnabled: true,
+        onTogglePressure: vi.fn(),
+        stylusOnly: false,
+        onToggleStylusOnly: vi.fn(),
+        onExportPdf: vi.fn(),
+        onOpenExportMenu: vi.fn(),
+        exportMenuOpen: false,
+      })
+    );
+    const fullPrimaryRoot = parseMarkupToContainer(fullPrimaryHtml);
+    expect(fullPrimaryRoot.querySelectorAll("button.en-icon-btn").length).toBe(25);
 
     for (const btn of primaryIconButtons) {
       const svg = btn.querySelector("svg");
@@ -200,5 +251,36 @@ describe("0.1.2 UI Rendering, Theme Fidelity & Clean Hydration", () => {
     expect(statuses[statuses.length - 1]).toBe("dirty");
 
     store.dispose();
+  });
+
+  it("renders ExportPopover with PDF/PNG/SVG, Inspector, Library, Frame, Grid, Snap, and Clear Canvas items", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ExportPopover, {
+        gridEnabled: true,
+        objectsSnapEnabled: true,
+        inspectorOpen: false,
+        onExportPdf: vi.fn(),
+        onExportPng: vi.fn(),
+        onExportSvg: vi.fn(),
+        onToggleGrid: vi.fn(),
+        onToggleObjectsSnap: vi.fn(),
+        onToggleInspector: vi.fn(),
+        onToggleLibrary: vi.fn(),
+        onSelectFrameTool: vi.fn(),
+        onClearCanvas: vi.fn(),
+        onClose: vi.fn(),
+      })
+    );
+    const root = parseMarkupToContainer(html);
+    const text = root.textContent ?? "";
+    expect(text).toContain("Export PDF");
+    expect(text).toContain("Export PNG Image");
+    expect(text).toContain("Export Vector SVG");
+    expect(text).toContain("Properties Panel");
+    expect(text).toContain("Excalidraw Library");
+    expect(text).toContain("Frame Tool");
+    expect(text).toContain("Excalidraw Grid");
+    expect(text).toContain("Snap to Objects");
+    expect(text).toContain("Clear Canvas");
   });
 });

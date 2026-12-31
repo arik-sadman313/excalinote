@@ -310,14 +310,22 @@ export default class ExcaliNotePlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const loaded = (await this.loadData()) as Partial<ExcaliNoteSettings> | null;
+    const needsSchemaUpgrade = !loaded || (loaded.settingsSchemaVersion ?? 1) < 2;
     this.settings = {
       ...DEFAULT_SETTINGS,
       ...(loaded ?? {}),
+      cadBetaEnabled: needsSchemaUpgrade
+        ? true
+        : (loaded?.cadBetaEnabled ?? DEFAULT_SETTINGS.cadBetaEnabled),
+      settingsSchemaVersion: 2,
       penPresets:
         Array.isArray(loaded?.penPresets) && loaded.penPresets.length >= 3
           ? loaded.penPresets
           : DEFAULT_SETTINGS.penPresets,
     };
+    if (needsSchemaUpgrade && loaded) {
+      await this.saveSettings();
+    }
   }
 
   async saveSettings(): Promise<void> {

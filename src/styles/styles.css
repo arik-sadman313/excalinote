@@ -73,29 +73,79 @@
 
 .excalinote-root.en-dark .excalidraw {
   --default-bg-color: var(--en-canvas-bg, #0b1120);
-  --island-bg-color: var(--en-ui-surface, #1e293b);
+  --island-bg-color: var(--en-ui-bg, #0f172a);
   --popup-bg-color: var(--en-ui-surface, #1e293b);
   --popup-secondary-bg-color: var(--en-canvas-bg, #0b1120);
   --popup-text-color: var(--en-ui-text, #e2e8f0);
+  --popup-text-inverted-color: #0f172a;
   --color-on-surface: var(--en-ui-text, #e2e8f0);
   --color-surface-high: var(--en-ui-surface, #1e293b);
+  --color-surface-low: rgba(15, 23, 42, 0.94);
+  --color-surface-mid: #0f172a;
+  --color-surface-lowest: #090d16;
+  --color-surface-primary-container: rgba(56, 189, 248, 0.22);
+  --color-on-primary-container: #f8fafc;
+  --color-primary: var(--en-accent, #38bdf8);
+  --color-primary-darker: var(--en-accent, #38bdf8);
+  --color-primary-light: rgba(56, 189, 248, 0.25);
+  --color-primary-hover: var(--en-accent, #38bdf8);
   --icon-fill-color: var(--en-ui-text, #e2e8f0);
   --default-border-color: var(--en-ui-border, rgba(148, 163, 184, 0.22));
+  --button-gray-1: rgba(148, 163, 184, 0.16);
+  --button-gray-2: rgba(148, 163, 184, 0.1);
+  --button-gray-3: rgba(148, 163, 184, 0.24);
   --button-hover-bg: rgba(148, 163, 184, 0.16);
+  --input-bg-color: rgba(15, 23, 42, 0.85);
+  --input-border-color: var(--en-ui-border, rgba(148, 163, 184, 0.24));
+  --input-label-color: var(--en-ui-text, #e2e8f0);
+  --dialog-border-color: var(--en-ui-border, rgba(148, 163, 184, 0.22));
+  --color-border-outline-variant: var(--en-ui-border, rgba(148, 163, 184, 0.22));
+  --keybinding-color: var(--en-ui-muted, #94a3b8);
 }
 
-/* Hide Excalidraw's bulky default chrome while retaining native canvas & history */
-.excalinote-root .excalidraw .App-menu_top,
+/* Hide Excalidraw's redundant top bar / zoom / welcome chrome while retaining Properties Inspector, Library, Context Menu & History */
+.excalinote-root .excalidraw .App-menu_top__left {
+  pointer-events: none !important;
+}
+
+.excalinote-root .excalidraw .App-menu_top__left > :not(.selected-shape-actions),
+.excalinote-root .excalidraw .shapes-section,
 .excalinote-root .excalidraw .App-toolbar-container,
 .excalinote-root .excalidraw .layer-ui__wrapper__top-right,
 .excalinote-root .excalidraw .layer-ui__wrapper__footer-right,
 .excalinote-root .excalidraw .zoom-actions,
 .excalinote-root .excalidraw .HelpDialog,
 .excalinote-root .excalidraw .welcome-screen-center,
-.excalinote-root .excalidraw .welcome-screen-decor,
-.excalinote-root .excalidraw .Island.App-menu__left,
-.excalinote-root .excalidraw .layer-ui__library {
+.excalinote-root .excalidraw .welcome-screen-decor {
   display: none !important;
+}
+
+.excalinote-root:not(.en-show-inspector) .excalidraw .selected-shape-actions,
+.excalinote-root:not(.en-show-inspector) .excalidraw .Island.App-menu__left {
+  display: none !important;
+}
+
+.excalinote-root.en-show-inspector .excalidraw .selected-shape-actions {
+  display: block !important;
+  pointer-events: auto !important;
+}
+
+.excalinote-root.en-show-inspector .excalidraw .Island.App-menu__left {
+  position: relative !important;
+  display: block !important;
+  pointer-events: auto !important;
+  width: 13.5rem;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  margin: 8px 0 0 8px;
+  border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.22));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+}
+
+.excalinote-root .excalidraw .context-menu {
+  background: var(--en-ui-bg, rgba(15, 23, 42, 0.96));
+  color: var(--en-ui-text, #e2e8f0);
+  border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.24));
 }
 
 /* Keep native undo/redo mounted offscreen across desktop AND mobile (App-bottom-bar) so Excalidraw's authoritative stack stays accessible */
@@ -452,6 +502,33 @@
 .excalinote-root .en-theme-popover {
   right: 12px;
   left: auto;
+}
+
+.excalinote-root .en-export-popover {
+  right: 12px;
+  left: auto;
+  min-width: 225px;
+}
+
+.excalinote-root .en-export-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.excalinote-root .en-menu-item.en-menu-row {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.excalinote-root .en-menu-item.is-active {
+  color: var(--en-accent, #38bdf8);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.excalinote-root .en-menu-item.en-danger-text {
+  color: #f87171;
 }
 
 .excalinote-root .en-popover-header {

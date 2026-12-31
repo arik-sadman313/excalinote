@@ -15,6 +15,12 @@ import {
   Image as ImageIcon,
   LineChart,
   DraftingCompass,
+  Square,
+  Diamond,
+  Circle,
+  ArrowUpRight,
+  SlidersHorizontal,
+  BookOpen,
   Palette,
   Gauge,
   PenTool,
@@ -42,6 +48,10 @@ interface PrimaryToolbarProps {
   cadBetaEnabled?: boolean;
   geometryOpen: boolean;
   onToggleGeometry: () => void;
+  inspectorOpen?: boolean;
+  onToggleInspector?: () => void;
+  libraryOpen?: boolean;
+  onToggleLibrary?: () => void;
   onOpenGraphModal: () => void;
   onInsertImage: () => void;
   onToggleThemePopover: () => void;
@@ -51,6 +61,8 @@ interface PrimaryToolbarProps {
   stylusOnly: boolean;
   onToggleStylusOnly: () => void;
   onExportPdf: () => void;
+  onOpenExportMenu?: () => void;
+  exportMenuOpen?: boolean;
   saveStatus?: SaveStatus;
   saveStatusLabel?: string;
 }
@@ -72,9 +84,13 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
   penPresets,
   activePenIndex,
   onSelectPenPreset,
-  cadBetaEnabled = false,
+  cadBetaEnabled = true,
   geometryOpen,
   onToggleGeometry,
+  inspectorOpen = false,
+  onToggleInspector,
+  libraryOpen = false,
+  onToggleLibrary,
   onOpenGraphModal,
   onInsertImage,
   onToggleThemePopover,
@@ -84,6 +100,8 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
   stylusOnly,
   onToggleStylusOnly,
   onExportPdf,
+  onOpenExportMenu,
+  exportMenuOpen = false,
 }) => {
   const modeLabel =
     pageConfig.mode === "infinite"
@@ -264,6 +282,46 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
 
           <button
             type="button"
+            className={`en-icon-btn ${activeTool === "ex-rectangle" ? "is-active" : ""}`}
+            onClick={() => onSelectTool("ex-rectangle", activeTool === "ex-rectangle")}
+            title="Rectangle (R)"
+            aria-label="Rectangle"
+          >
+            <Square size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+          </button>
+
+          <button
+            type="button"
+            className={`en-icon-btn ${activeTool === "diamond" ? "is-active" : ""}`}
+            onClick={() => onSelectTool("diamond", activeTool === "diamond")}
+            title="Diamond (D)"
+            aria-label="Diamond"
+          >
+            <Diamond size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+          </button>
+
+          <button
+            type="button"
+            className={`en-icon-btn ${activeTool === "ellipse" ? "is-active" : ""}`}
+            onClick={() => onSelectTool("ellipse", activeTool === "ellipse")}
+            title="Ellipse / Circle (O)"
+            aria-label="Ellipse"
+          >
+            <Circle size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+          </button>
+
+          <button
+            type="button"
+            className={`en-icon-btn ${activeTool === "arrow" ? "is-active" : ""}`}
+            onClick={() => onSelectTool("arrow", activeTool === "arrow")}
+            title="Arrow Connector (A)"
+            aria-label="Arrow"
+          >
+            <ArrowUpRight size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+          </button>
+
+          <button
+            type="button"
             className="en-icon-btn"
             onClick={onInsertImage}
             title="Insert Image"
@@ -287,7 +345,7 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
               type="button"
               className={`en-icon-btn en-cad-toggle-btn ${geometryOpen ? "is-active" : ""}`}
               onClick={onToggleGeometry}
-              title="Toggle Precision Geometry & CAD Drafting Bar"
+              title="Geometry & CAD Drafting Bar (Ruler, Compass, Snap Shapes, Trim, Dimensions)"
               aria-label="Geometry Toolbar"
             >
               <DraftingCompass size={ICON_SIZE} strokeWidth={ICON_STROKE} />
@@ -299,6 +357,30 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
 
         {/* Right utility group */}
         <div className="en-tool-group en-tool-group-right">
+          {onToggleInspector && (
+            <button
+              type="button"
+              className={`en-icon-btn ${inspectorOpen ? "is-active" : ""}`}
+              onClick={onToggleInspector}
+              title="Excalidraw Properties Panel (Fill, Dashed/Dotted, Roughness, Layers, Align, Group)"
+              aria-label="Properties Panel"
+            >
+              <SlidersHorizontal size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+            </button>
+          )}
+
+          {onToggleLibrary && (
+            <button
+              type="button"
+              className={`en-icon-btn ${libraryOpen ? "is-active" : ""}`}
+              onClick={onToggleLibrary}
+              title="Excalidraw Library"
+              aria-label="Excalidraw Library"
+            >
+              <BookOpen size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+            </button>
+          )}
+
           <button
             type="button"
             className="en-icon-btn en-theme-btn"
@@ -345,10 +427,10 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
 
           <button
             type="button"
-            className="en-icon-btn en-export-btn"
-            onClick={onExportPdf}
-            title="Export PDF"
-            aria-label="Export PDF"
+            className={`en-icon-btn en-export-btn ${exportMenuOpen ? "is-active" : ""}`}
+            onClick={onOpenExportMenu ?? onExportPdf}
+            title="Export PDF / PNG / SVG & Excalidraw Actions"
+            aria-label="Export & Actions"
           >
             <FileDown size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>

@@ -7,7 +7,8 @@ export type OpenPopoverKind =
   | "theme"
   | "text"
   | "zoom-menu"
-  | "file-drawer";
+  | "file-drawer"
+  | "export";
 
 export function clampPopoverPosition(
   rawX: number,

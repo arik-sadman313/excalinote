@@ -196,11 +196,12 @@ export function useCadController(options: CadControllerOptions) {
     const querySnap = (pt: { x: number; y: number }, zoom: number) => {
       const cur = latestRef.current;
       const api = cur.apiRef.current;
+      const st = api?.getAppState();
       return snapIndexRef.current.query(pt, {
         enabled: cur.magneticSnap,
         thresholdScene: 14 / Math.max(0.25, zoom),
         ruler: cur.rulerState,
-        gridSize: api?.getAppState().gridSize ?? undefined,
+        gridSize: st?.gridModeEnabled ? (st.gridSize ?? undefined) : undefined,
       });
     };
 

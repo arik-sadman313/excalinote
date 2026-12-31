@@ -47,6 +47,7 @@ export interface ExcaliNoteAppStateSubset {
   scrollY?: number;
   zoom?: { value: number };
   gridSize?: number;
+  gridModeEnabled?: boolean;
   theme?: "light" | "dark";
 }
 

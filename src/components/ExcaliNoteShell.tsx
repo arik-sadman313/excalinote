@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CaptureUpdateAction, convertToExcalidrawElements } from "@excalidraw/excalidraw";
+import {
+  CaptureUpdateAction,
+  convertToExcalidrawElements,
+  exportToBlob,
+  exportToSvg,
+} from "@excalidraw/excalidraw";
 import type {
   ExcalidrawElement,
   FontFamilyValues,
@@ -11,6 +16,7 @@ import type {
   DataURL,
   ExcalidrawImperativeAPI,
   ExcalidrawInitialDataState,
+  LibraryItems,
 } from "@excalidraw/excalidraw/types";
 import type { App as ObsidianApp, TFile } from "obsidian";
 import type { LocalAssetLoader } from "../core/assetLoader";
@@ -51,6 +57,7 @@ import type { LiveDocumentSnapshot } from "../views/ExcaliNoteView";
 import { CanvasScrollbars } from "./CanvasScrollbars";
 import { EraserPopover } from "./EraserPopover";
 import { ExcalidrawStage } from "./ExcalidrawStage";
+import { ExportPopover } from "./ExportPopover";
 import { FileDrawer } from "./FileDrawer";
 import { FillPopover } from "./FillPopover";
 import { GraphModal } from "./GraphModal";
@@ -125,6 +132,33 @@ function createInitialOverlayState(): OverlayStateSnapshot {
   };
 }
 
+const LIBRARY_STORAGE_KEY = "excalinote-library-v1";
+
+function loadSavedLibraryItems(): LibraryItems {
+  try {
+    const raw =
+      typeof window !== "undefined"
+        ? window.localStorage?.getItem(LIBRARY_STORAGE_KEY)
+        : null;
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as LibraryItems) : [];
+  } catch {
+    return [];
+  }
+}
+
+function downloadBlobFile(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
 function computeElementsRevisionKey(elements: readonly ExcalidrawElement[]): string {
   let hash = elements.length;
   for (let i = 0; i < elements.length; i++) {
@@ -177,6 +211,12 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
 
   const [geometryOpen, setGeometryOpen] = useState(false);
   const [pageSettingsOpen, setPageSettingsOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [gridEnabled, setGridEnabled] = useState(() =>
+    Boolean(initialDoc.appState?.gridModeEnabled)
+  );
+  const [objectsSnapEnabled, setObjectsSnapEnabled] = useState(false);
   const [stageSize, setStageSize] = useState({ width: 900, height: 650 });
   const [rootSize, setRootSize] = useState({ width: 1080, height: 800 });
 
@@ -471,6 +511,16 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           },
           captureUpdate: CaptureUpdateAction.NEVER,
         });
+      } else if (tool === "ex-rectangle") {
+        api.setActiveTool({ type: "rectangle" });
+      } else if (tool === "diamond") {
+        api.setActiveTool({ type: "diamond" });
+      } else if (tool === "ellipse") {
+        api.setActiveTool({ type: "ellipse" });
+      } else if (tool === "arrow") {
+        api.setActiveTool({ type: "arrow" });
+      } else if (tool === "frame") {
+        api.setActiveTool({ type: "frame" });
       } else {
         api.setActiveTool({ type: "selection" });
       }
@@ -657,6 +707,13 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
       const flags = readExcalidrawHistoryFlags(rootRef.current);
       setCanUndo(flags.canUndo);
       setCanRedo(flags.canRedo);
+
+      const nextGrid = Boolean(appState.gridModeEnabled);
+      setGridEnabled((prev) => (prev === nextGrid ? prev : nextGrid));
+      const nextSnap = Boolean(appState.objectsSnapModeEnabled);
+      setObjectsSnapEnabled((prev) => (prev === nextSnap ? prev : nextSnap));
+      const nextLibOpen = appState.openSidebar?.name === "default";
+      setLibraryOpen((prev) => (prev === nextLibOpen ? prev : nextLibOpen));
 
       sceneStore.handleSceneContentChange(elements, files);
     },
@@ -1316,6 +1373,157 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
     }
   }, []);
 
+  const handleToggleInspector = useCallback(() => {
+    setInspectorOpen((prev) => {
+      const next = !prev;
+      showToast(
+        next
+          ? "Properties panel ON (select an object or active shape/pen)"
+          : "Properties panel OFF",
+        1600
+      );
+      return next;
+    });
+  }, [showToast]);
+
+  const handleToggleLibrary = useCallback(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    void api.toggleSidebar({ name: "default", tab: "library" });
+    activatePopover("none");
+  }, [activatePopover]);
+
+  const handleLibraryChange = useCallback((items: LibraryItems) => {
+    try {
+      window.localStorage?.setItem(LIBRARY_STORAGE_KEY, JSON.stringify(items));
+    } catch {
+      // Ignore storage quota / private mode issues
+    }
+  }, []);
+
+  const handleToggleGrid = useCallback(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    const st = api.getAppState();
+    const nextEnabled = !gridEnabled;
+    setGridEnabled(nextEnabled);
+    api.updateScene({
+      appState: {
+        gridModeEnabled: nextEnabled,
+        gridSize: (st.gridSize || 20) as AppState["gridSize"],
+      },
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+    showToast(`Excalidraw grid: ${nextEnabled ? "ON" : "OFF"}`, 1400);
+  }, [gridEnabled, showToast]);
+
+  const handleToggleObjectsSnap = useCallback(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    const nextEnabled = !objectsSnapEnabled;
+    setObjectsSnapEnabled(nextEnabled);
+    api.updateScene({
+      appState: {
+        objectsSnapModeEnabled: nextEnabled,
+      },
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+    showToast(`Snap to objects: ${nextEnabled ? "ON" : "OFF"}`, 1400);
+  }, [objectsSnapEnabled, showToast]);
+
+  const handleClearCanvas = useCallback(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    const now = Date.now();
+    const existing = api.getSceneElementsIncludingDeleted();
+    let changed = false;
+    const next = existing.map((el) => {
+      if (el.isDeleted || el.locked) return el;
+      const custom = parseCustomData(el.customData);
+      if (custom?.kind === "page-frame") return el;
+      changed = true;
+      return {
+        ...el,
+        isDeleted: true,
+        version: (el.version ?? 1) + 1,
+        versionNonce: ((el.versionNonce ?? 1) + 1) | 0,
+        updated: now,
+      };
+    });
+    if (!changed) {
+      showToast("Canvas already empty", 1400);
+      return;
+    }
+    api.updateScene({
+      elements: next,
+      appState: { selectedElementIds: {} },
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+    sceneStore.markDirty();
+    showToast("Canvas cleared (Undo to restore)", 1800);
+  }, [sceneStore, showToast]);
+
+  const handleExportPng = useCallback(async () => {
+    const api = apiRef.current;
+    if (!api) return;
+    try {
+      showToast("Exporting PNG...", 1800);
+      const st = api.getAppState();
+      const blob = await exportToBlob({
+        elements: api.getSceneElements(),
+        appState: {
+          ...st,
+          exportBackground: true,
+          viewBackgroundColor: st.viewBackgroundColor,
+          exportWithDarkMode: false,
+        },
+        files: api.getFiles(),
+        mimeType: "image/png",
+        exportPadding: 24,
+      });
+      const baseName =
+        (docMetaRef.current.title || "ExcaliNote").replace(/[^\w\- ]+/g, "_") + ".png";
+      downloadBlobFile(blob, baseName);
+      showToast(`Exported ${baseName}`, 2000);
+    } catch (err) {
+      showToast(
+        `PNG export failed: ${err instanceof Error ? err.message : String(err)}`,
+        3000
+      );
+    }
+  }, [docMetaRef, showToast]);
+
+  const handleExportSvg = useCallback(async () => {
+    const api = apiRef.current;
+    if (!api) return;
+    try {
+      showToast("Exporting SVG...", 1800);
+      const st = api.getAppState();
+      const svgEl = await exportToSvg({
+        elements: api.getSceneElements(),
+        appState: {
+          ...st,
+          exportBackground: true,
+          viewBackgroundColor: st.viewBackgroundColor,
+          exportWithDarkMode: false,
+        },
+        files: api.getFiles(),
+        exportPadding: 24,
+      });
+      const xml = new XMLSerializer().serializeToString(svgEl);
+      const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+      const baseName =
+        (docMetaRef.current.title || "ExcaliNote").replace(/[^\w\- ]+/g, "_") + ".svg";
+      downloadBlobFile(blob, baseName);
+      showToast(`Exported ${baseName}`, 2000);
+    } catch (err) {
+      showToast(
+        `SVG export failed: ${err instanceof Error ? err.message : String(err)}`,
+        3000
+      );
+    }
+  }, [docMetaRef, showToast]);
+
   const initialElements = useMemo(() => initialDoc.elements, []); // eslint-disable-line react-hooks/exhaustive-deps
   const initialExcalidrawData = useMemo<ExcalidrawInitialDataState>(() => {
     const preset = penPresets[activePenIndex] ?? penPresets[0];
@@ -1326,6 +1534,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
     return {
       elements: initialElements,
       files: initialBinaryFiles,
+      libraryItems: loadSavedLibraryItems(),
       appState: {
         viewBackgroundColor: canvasConfig.viewBackgroundColor,
         theme: canvasConfig.excalidrawTheme,
@@ -1343,7 +1552,8 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         currentItemOpacity: preset?.opacity ?? 100,
         currentItemRoughness: mapped.roughness,
         penMode: stylusOnly,
-        gridSize: undefined,
+        gridModeEnabled: Boolean(initialDoc.appState?.gridModeEnabled),
+        gridSize: (initialDoc.appState?.gridSize ?? undefined) as AppState["gridSize"],
         scrollX: initialDoc.appState?.scrollX ?? 0,
         scrollY: initialDoc.appState?.scrollY ?? 0,
         zoom: {
@@ -1381,7 +1591,9 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
       ref={rootRef}
       className={`excalinote-root ${
         resolvedTheme.isDark ? "en-dark" : "en-light"
-      } ${isBottomDock ? "en-dock-bottom" : "en-dock-top"}`}
+      } ${isBottomDock ? "en-dock-bottom" : "en-dock-top"}${
+        inspectorOpen ? " en-show-inspector" : ""
+      }`}
       style={cssVars}
     >
       <input
@@ -1426,6 +1638,10 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           cadBetaEnabled={cadBetaEnabled}
           geometryOpen={cadBetaEnabled && geometryOpen}
           onToggleGeometry={() => setGeometryOpen((o) => !o)}
+          inspectorOpen={inspectorOpen}
+          onToggleInspector={handleToggleInspector}
+          libraryOpen={libraryOpen}
+          onToggleLibrary={handleToggleLibrary}
           onOpenGraphModal={() => {
             closeAllPopovers();
             setGraphModalState({ editingElementId: null, initialData: null });
@@ -1450,6 +1666,10 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
             showToast(`Stylus Only: ${next ? "ON" : "OFF"}`, 1400);
           }}
           onExportPdf={() => void pageDeck.handleExportPdf()}
+          onOpenExportMenu={() =>
+            activatePopover(openPopover === "export" ? "none" : "export")
+          }
+          exportMenuOpen={openPopover === "export"}
         />
 
         <CadToolsModule
@@ -1516,6 +1736,24 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
             setGraphModalState({ editingElementId: null, initialData: null });
           }}
         />
+
+        {openPopover === "export" && (
+          <ExportPopover
+            gridEnabled={gridEnabled}
+            objectsSnapEnabled={objectsSnapEnabled}
+            inspectorOpen={inspectorOpen}
+            onExportPdf={() => void pageDeck.handleExportPdf()}
+            onExportPng={() => void handleExportPng()}
+            onExportSvg={() => void handleExportSvg()}
+            onToggleGrid={handleToggleGrid}
+            onToggleObjectsSnap={handleToggleObjectsSnap}
+            onToggleInspector={handleToggleInspector}
+            onToggleLibrary={handleToggleLibrary}
+            onSelectFrameTool={() => handleSelectTool("frame")}
+            onClearCanvas={handleClearCanvas}
+            onClose={() => activatePopover("none")}
+          />
+        )}
 
         {openPopover === "pen" && (
           <PenPopover
@@ -1602,6 +1840,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
             onSceneChange={handleSceneChange}
             onEditableElementDoubleTap={handleEditableElementDoubleTap}
             onExternalToolSync={(t) => setActiveTool(t)}
+            onLibraryChange={handleLibraryChange}
           >
             <OverlayCanvas
               viewportStore={viewportStore}
@@ -1653,6 +1892,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
                 const allLocked = selectedElements.every((e) => e.locked);
                 updateSelectedElements((el) => ({ ...el, locked: !allLocked }));
               }}
+              onToggleInspector={handleToggleInspector}
               onDelete={handleDeleteSelected}
             />
           </ExcalidrawStage>
