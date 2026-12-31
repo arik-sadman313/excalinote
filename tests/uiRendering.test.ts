@@ -113,10 +113,12 @@ describe("0.1.2 UI Rendering, Theme Fidelity & Clean Hydration", () => {
         onExportPdf: vi.fn(),
         onOpenExportMenu: vi.fn(),
         exportMenuOpen: false,
+        onToggleFocusMode: vi.fn(),
       })
     );
     const fullPrimaryRoot = parseMarkupToContainer(fullPrimaryHtml);
-    expect(fullPrimaryRoot.querySelectorAll("button.en-icon-btn").length).toBe(25);
+    expect(fullPrimaryRoot.querySelectorAll("button.en-icon-btn").length).toBe(26);
+    expect(fullPrimaryRoot.querySelector('button[aria-label="Maximize Writing Space"]')).not.toBeNull();
 
     for (const btn of primaryIconButtons) {
       const svg = btn.querySelector("svg");

@@ -229,6 +229,9 @@ export class ExcaliNoteView extends TextFileView {
   }
 
   async onOpen(): Promise<void> {
+    this.contentEl.addClass("excalinote-view-content");
+    this.contentEl.style.padding = "0";
+    this.contentEl.style.overflow = "hidden";
     try {
       await this.plugin.assetLoader.ensureFontsLoaded();
     } catch (err) {
@@ -238,6 +241,10 @@ export class ExcaliNoteView extends TextFileView {
   }
 
   async onClose(): Promise<void> {
+    this.containerEl?.removeClass("en-focus-leaf");
+    this.contentEl.removeClass("excalinote-view-content");
+    this.contentEl.style.padding = "";
+    this.contentEl.style.overflow = "";
     this.loadGeneration += 1;
     if (this.flushHandler) {
       try {
@@ -446,6 +453,9 @@ export class ExcaliNoteView extends TextFileView {
 
       this.unmountReact();
       this.contentEl.empty();
+      this.contentEl.addClass("excalinote-view-content");
+      this.contentEl.style.padding = "0";
+      this.contentEl.style.overflow = "hidden";
       const mountEl = this.contentEl.createDiv({ cls: "excalinote-view-host" });
       this.reactRoot = createRoot(mountEl);
 
@@ -509,6 +519,13 @@ export class ExcaliNoteView extends TextFileView {
             },
             onRegisterLiveSnapshot: (getter) => {
               this.liveSnapshotGetter = getter;
+            },
+            onToggleFocusChrome: (active: boolean) => {
+              if (active) {
+                this.containerEl?.addClass("en-focus-leaf");
+              } else {
+                this.containerEl?.removeClass("en-focus-leaf");
+              }
             },
           })
         )

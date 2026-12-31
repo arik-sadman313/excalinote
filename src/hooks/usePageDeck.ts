@@ -30,9 +30,9 @@ export function computeFitPageTransform(
 ): { zoom: number; scrollX: number; scrollY: number } {
   const clamped = Math.max(0, Math.min(pageConfig.pageCount - 1, pageIndex));
   const bounds = getPageBounds(clamped, pageConfig.pageWidthPx, pageConfig.pageHeightPx);
-  const padX = Math.min(20, Math.max(8, stageWidth * 0.02));
-  const padTop = 12;
-  const padBottom = 52;
+  const padX = Math.min(12, Math.max(4, stageWidth * 0.015));
+  const padTop = 8;
+  const padBottom = 42;
   const availW = Math.max(160, stageWidth - padX * 2);
   const availH = Math.max(160, stageHeight - padTop - padBottom);
   const fitWidthZoom = availW / pageConfig.pageWidthPx;

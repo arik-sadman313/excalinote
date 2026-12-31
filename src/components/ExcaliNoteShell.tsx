@@ -5,6 +5,7 @@ import {
   exportToBlob,
   exportToSvg,
 } from "@excalidraw/excalidraw";
+import { Eraser, Minimize2, Pen, PenTool, Undo2 } from "lucide-react";
 import type {
   ExcalidrawElement,
   FontFamilyValues,
@@ -100,6 +101,7 @@ export interface ExcaliNoteShellProps {
   onImportExcalidraw: (file: TFile) => void;
   onRegisterFlush: (flushFn: () => Promise<void>) => void;
   onRegisterLiveSnapshot?: (getter: (() => LiveDocumentSnapshot | null) | null) => void;
+  onToggleFocusChrome?: (active: boolean) => void;
 }
 
 function createInitialOverlayState(): OverlayStateSnapshot {
@@ -188,6 +190,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
   onImportExcalidraw,
   onRegisterFlush,
   onRegisterLiveSnapshot,
+  onToggleFocusChrome,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -217,6 +220,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
   openPopoverRef.current = openPopover;
 
   const [geometryOpen, setGeometryOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
   const [pageSettingsOpen, setPageSettingsOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -1483,6 +1487,24 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
     });
   }, [showToast]);
 
+  const handleToggleFocusMode = useCallback(() => {
+    setFocusMode((prev) => {
+      const next = !prev;
+      if (next) {
+        activatePopover("none");
+        setGeometryOpen(false);
+      }
+      onToggleFocusChrome?.(next);
+      return next;
+    });
+  }, [activatePopover, onToggleFocusChrome]);
+
+  useEffect(() => {
+    return () => {
+      onToggleFocusChrome?.(false);
+    };
+  }, [onToggleFocusChrome]);
+
   const handleToggleLibrary = useCallback(() => {
     const api = apiRef.current;
     if (!api) return;
@@ -1690,7 +1712,7 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         resolvedTheme.isDark ? "en-dark" : "en-light"
       } ${isBottomDock ? "en-dock-bottom" : "en-dock-top"}${
         inspectorOpen ? " en-show-inspector" : ""
-      }`}
+      }${focusMode ? " en-focus-mode" : ""}`}
       style={cssVars}
     >
       <input
@@ -1712,7 +1734,8 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         }}
       />
 
-      <div className="en-toolbar-dock">
+      {!focusMode && (
+        <div className="en-toolbar-dock">
         <PrimaryToolbar
           activeTool={activeTool}
           onSelectTool={handleSelectTool}
@@ -1767,6 +1790,8 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
             activatePopover(openPopover === "export" ? "none" : "export")
           }
           exportMenuOpen={openPopover === "export"}
+          focusMode={focusMode}
+          onToggleFocusMode={handleToggleFocusMode}
         />
 
         <CadToolsModule
@@ -1901,6 +1926,62 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           />
         )}
       </div>
+      )}
+
+      {focusMode && (
+        <div className="en-focus-pill" onPointerDown={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className={`en-icon-btn ${activeTool === "pen" ? "is-active" : ""}`}
+            onClick={() => handleSelectTool("pen")}
+            title="Pen Tool"
+            aria-label="Pen Tool"
+          >
+            <Pen size={14} strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className={`en-icon-btn ${activeTool === "eraser" ? "is-active" : ""}`}
+            onClick={() => handleSelectTool("eraser")}
+            title="Eraser"
+            aria-label="Eraser"
+          >
+            <Eraser size={14} strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className="en-icon-btn"
+            onClick={handleUndo}
+            disabled={!canUndo}
+            title="Undo"
+            aria-label="Undo"
+          >
+            <Undo2 size={14} strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className={`en-icon-btn ${stylusOnly ? "is-active" : ""}`}
+            onClick={() => {
+              const next = !stylusOnly;
+              setStylusOnly(next);
+              void onUpdateSettings({ stylusOnly: next });
+            }}
+            title={stylusOnly ? "Stylus Only: ON" : "Stylus Only: OFF"}
+            aria-label="Stylus Only Mode"
+          >
+            <PenTool size={14} strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className="en-icon-btn is-active"
+            onClick={handleToggleFocusMode}
+            title="Restore Toolbar & Header"
+            aria-label="Restore Toolbar"
+          >
+            <Minimize2 size={14} strokeWidth={2} />
+          </button>
+        </div>
+      )}
 
       <div className="en-workspace-body">
         <FileDrawer

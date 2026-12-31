@@ -239,24 +239,24 @@ describe("0.2.3 Pinch-Zoom, Page Bounds Constraint & Double-Tap Fit-to-Page", ()
     expect(findPageIndexAtPoint(900, 300, A4_PAGE_CONFIG)).toBe(-1);
 
     const fit = computeFitPageTransform(1, A4_PAGE_CONFIG, 1080, 760);
-    // On landscape tablet (1080px wide), portrait A4 fits full screen width instead of shrinking to 44%!
-    expect(fit.zoom).toBeCloseTo((1080 - 40) / A4_PAGE_CONFIG.pageWidthPx, 2);
-    expect(fit.zoom).toBeGreaterThan(1.2);
+    // On landscape tablet (1080px wide), portrait A4 fits full screen width cleanly
+    expect(fit.zoom).toBeCloseTo((1080 - 24) / A4_PAGE_CONFIG.pageWidthPx, 2);
+    expect(fit.zoom).toBeGreaterThan(1.3);
     const renderedLeft = (0 + fit.scrollX) * fit.zoom;
     const renderedRight = (A4_PAGE_CONFIG.pageWidthPx + fit.scrollX) * fit.zoom;
     expect(renderedLeft + renderedRight).toBeCloseTo(1080, 1);
-    expect((p1Bounds.y + fit.scrollY) * fit.zoom).toBeCloseTo(12, 1);
+    expect((p1Bounds.y + fit.scrollY) * fit.zoom).toBeCloseTo(8, 1);
 
     // Focusing lower on a portrait page preserves that tapped vertical zone cleanly within page bounds
     const fitFocused = computeFitPageTransform(1, A4_PAGE_CONFIG, 1080, 570, p1Bounds.y + 600);
-    expect(fitFocused.zoom).toBeGreaterThan(1.2);
+    expect(fitFocused.zoom).toBeGreaterThan(1.3);
     const focusedScreenY = (p1Bounds.y + 600 + fitFocused.scrollY) * fitFocused.zoom;
     expect(focusedScreenY).toBeGreaterThan(100);
     expect(focusedScreenY).toBeLessThan(500);
 
-    // On narrow phone portrait (390px), page width fills phone cleanly (~47%, 8px side pad)
+    // On narrow phone portrait (390px), page width fills phone cleanly (~48%)
     const fitPhone = computeFitPageTransform(0, A4_PAGE_CONFIG, 390, 740);
-    expect(A4_PAGE_CONFIG.pageWidthPx * fitPhone.zoom).toBeCloseTo(390 - 8 * 2, 0);
+    expect(A4_PAGE_CONFIG.pageWidthPx * fitPhone.zoom).toBeCloseTo(390 - 5.85 * 2, 0);
 
     // On landscape slide/page (1280x720), both width & height fit so entire slide stays visible
     const slideFit = computeFitPageTransform(
@@ -272,7 +272,7 @@ describe("0.2.3 Pinch-Zoom, Page Bounds Constraint & Double-Tap Fit-to-Page", ()
       1024,
       570
     );
-    expect(720 * slideFit.zoom).toBeLessThanOrEqual(570 - 64 + 1);
-    expect(1280 * slideFit.zoom).toBeLessThanOrEqual(1024 - 40 + 1);
+    expect(720 * slideFit.zoom).toBeLessThanOrEqual(570 - 50 + 1);
+    expect(1280 * slideFit.zoom).toBeLessThanOrEqual(1024 - 24 + 1);
   });
 });

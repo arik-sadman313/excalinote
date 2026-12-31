@@ -25,6 +25,8 @@ import {
   Gauge,
   PenTool,
   FileDown,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import type { ExcaliNotePageConfig } from "../core/fileFormat";
 import type { SaveStatus } from "../core/sceneStore";
@@ -63,12 +65,21 @@ interface PrimaryToolbarProps {
   onExportPdf: () => void;
   onOpenExportMenu?: () => void;
   exportMenuOpen?: boolean;
+  focusMode?: boolean;
+  onToggleFocusMode?: () => void;
   saveStatus?: SaveStatus;
   saveStatusLabel?: string;
 }
 
-const ICON_SIZE = 17;
+const ICON_SIZE = 15;
 const ICON_STROKE = 1.9;
+
+const PAGE_SHORT_LABELS: Record<string, string> = {
+  "a4-portrait": "A4",
+  "a4-landscape": "A4 L",
+  letter: "Letter",
+  "slide-16-9": "16:9",
+};
 
 export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
   activeTool,
@@ -102,15 +113,26 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
   onExportPdf,
   onOpenExportMenu,
   exportMenuOpen = false,
+  focusMode = false,
+  onToggleFocusMode,
 }) => {
-  const modeLabel =
+  const fullModeLabel =
     pageConfig.mode === "infinite"
       ? "Infinite"
       : pageConfig.templateAssetPath
-      ? "Page • Tpl"
+      ? "Template"
       : pageConfig.pageSize === "custom"
-      ? `Page • ${pageConfig.pageWidthPx}×${pageConfig.pageHeightPx}`
-      : `Page • ${PAGE_DIMENSIONS_PX[pageConfig.pageSize].label}`;
+      ? `${pageConfig.pageWidthPx}×${pageConfig.pageHeightPx}`
+      : PAGE_DIMENSIONS_PX[pageConfig.pageSize].label;
+
+  const modeLabel =
+    pageConfig.mode === "infinite"
+      ? "Inf"
+      : pageConfig.templateAssetPath
+      ? "Tpl"
+      : pageConfig.pageSize === "custom"
+      ? `${pageConfig.pageWidthPx}×${pageConfig.pageHeightPx}`
+      : PAGE_SHORT_LABELS[pageConfig.pageSize] ?? "Page";
 
   return (
     <div className="en-toolbar-primary" onPointerDown={(e) => e.stopPropagation()}>
@@ -131,7 +153,7 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
             type="button"
             className="en-mode-pill"
             onClick={onOpenPageSettings}
-            title="Note & Page Settings"
+            title={`Note & Page Settings (${fullModeLabel})`}
           >
             <span className="en-mode-dot" />
             <span>{modeLabel}</span>
@@ -434,6 +456,26 @@ export const PrimaryToolbar: React.FC<PrimaryToolbarProps> = ({
           >
             <FileDown size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           </button>
+
+          {onToggleFocusMode && (
+            <button
+              type="button"
+              className={`en-icon-btn ${focusMode ? "is-active" : ""}`}
+              onClick={onToggleFocusMode}
+              title={
+                focusMode
+                  ? "Show Full Toolbar & Header"
+                  : "Maximize Writing Space (Collapse Chrome)"
+              }
+              aria-label="Maximize Writing Space"
+            >
+              {focusMode ? (
+                <Minimize2 size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+              ) : (
+                <Maximize2 size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+              )}
+            </button>
+          )}
         </div>
       </div>
     </div>

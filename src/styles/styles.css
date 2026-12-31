@@ -1,5 +1,17 @@
 /* ExcaliNote Scoped UI Styles (all rules scoped under .excalinote-root) */
 
+/* Edge-to-edge ExcaliNote leaf inside Obsidian desktop & mobile */
+.workspace-leaf-content[data-type="excalinote-view"] > .view-content,
+.view-content.excalinote-view-content {
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+}
+
+.workspace-leaf-content.en-focus-leaf > .view-header {
+  display: none !important;
+}
+
 .excalinote-view-host {
   width: 100%;
   height: 100%;
@@ -174,19 +186,17 @@
   background: var(--en-ui-bg, rgba(15, 23, 42, 0.95));
   border-bottom: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.2));
   backdrop-filter: blur(10px);
-  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .excalinote-root.en-dock-bottom .en-toolbar-dock {
   border-bottom: none;
   border-top: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.2));
-  padding-top: 0;
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .excalinote-root .en-toolbar-primary {
   width: 100%;
-  padding: 4px 6px;
+  padding: 2px 4px;
   box-sizing: border-box;
 }
 
@@ -195,10 +205,10 @@
   align-items: center;
   justify-content: flex-start !important;
   flex-wrap: nowrap;
-  gap: 4px;
+  gap: 2px;
   width: 100%;
-  padding-inline: 8px;
-  scroll-padding-inline: 12px;
+  padding-inline: 4px;
+  scroll-padding-inline: 10px;
   box-sizing: border-box;
   overflow-x: auto;
   overflow-y: hidden;
@@ -224,10 +234,10 @@
 
 .excalinote-root .en-toolbar-sep {
   width: 1px;
-  height: 18px;
+  height: 15px;
   background: var(--en-ui-border, rgba(148, 163, 184, 0.22));
   flex-shrink: 0;
-  margin: 0 2px;
+  margin: 0 1px;
 }
 
 .excalinote-root .en-toolbar-dock button.en-icon-btn,
@@ -236,15 +246,15 @@
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  width: 29px !important;
-  height: 29px !important;
+  width: 26px !important;
+  height: 26px !important;
   min-width: 0 !important;
   min-height: 0 !important;
   padding: 0 !important;
   margin: 0 !important;
   box-sizing: border-box;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent !important;
   background-color: transparent !important;
   color: var(--en-ui-text, #cbd5e1) !important;
@@ -315,10 +325,10 @@
 .excalinote-root button.en-drawer-item-btn svg,
 .excalinote-root button.en-theme-item svg,
 .excalinote-root button.en-mode-card svg {
-  width: 17px !important;
-  height: 17px !important;
-  min-width: 17px;
-  min-height: 17px;
+  width: 15px !important;
+  height: 15px !important;
+  min-width: 15px;
+  min-height: 15px;
   flex-shrink: 0;
   display: block !important;
   stroke: currentColor !important;
@@ -359,11 +369,11 @@
 .excalinote-root .en-toolbar-dock button.en-mode-pill {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 5px;
-  height: 27px !important;
+  gap: 4px;
+  height: 24px !important;
   min-width: 0 !important;
   min-height: 0 !important;
-  padding: 0 8px !important;
+  padding: 0 7px !important;
   margin: 0 !important;
   border-radius: 999px;
   border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.24));
@@ -372,11 +382,27 @@
   box-shadow: none !important;
   -webkit-appearance: none !important;
   appearance: none !important;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0 !important;
+}
+
+.excalinote-root .en-focus-pill {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 5px;
+  border-radius: 999px;
+  background: var(--en-ui-bg, rgba(15, 23, 42, 0.88));
+  border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.26));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(10px);
 }
 
 .excalinote-root .en-mode-dot {
@@ -402,10 +428,10 @@
   display: inline-flex !important;
   align-items: center !important;
   gap: 3px;
-  height: 25px !important;
+  height: 23px !important;
   min-width: 0 !important;
   min-height: 0 !important;
-  padding: 0 5px !important;
+  padding: 0 4px !important;
   margin: 0 !important;
   border-radius: 6px;
   border: 1px solid transparent;
@@ -414,7 +440,7 @@
   box-shadow: none !important;
   -webkit-appearance: none !important;
   appearance: none !important;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
   cursor: pointer;
   flex-shrink: 0 !important;
@@ -947,36 +973,36 @@
 /* Bottom-right Zoom & Save Controls */
 .excalinote-root .en-zoom-wrap {
   position: absolute;
-  right: 14px;
-  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  right: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   z-index: 45;
 }
 
 .excalinote-root .en-bottom-right-controls {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .excalinote-root.en-dock-bottom .en-zoom-wrap {
-  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(54px + env(safe-area-inset-bottom, 0px));
 }
 
 .excalinote-root .en-zoom-pill {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px 4px;
+  gap: 1px;
+  padding: 2px 3px;
   border-radius: 999px;
-  background: var(--en-ui-bg, rgba(15, 23, 42, 0.96));
+  background: var(--en-ui-bg, rgba(15, 23, 42, 0.92));
   border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.24));
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
   backdrop-filter: blur(10px);
 }
 
 .excalinote-root .en-zoom-sep {
   width: 1px;
-  height: 14px;
+  height: 12px;
   background: var(--en-ui-border, rgba(148, 163, 184, 0.2));
   flex-shrink: 0;
 }
@@ -986,7 +1012,7 @@
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  height: 26px !important;
+  height: 22px !important;
   min-width: 0 !important;
   min-height: 0 !important;
   margin: 0 !important;
@@ -999,18 +1025,18 @@
   -webkit-appearance: none !important;
   appearance: none !important;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   flex-shrink: 0;
 }
 
 .excalinote-root .en-zoom-wrap button.en-zoom-btn {
-  width: 26px !important;
+  width: 22px !important;
   padding: 0 !important;
 }
 
 .excalinote-root .en-zoom-wrap button.en-zoom-pct {
-  padding: 0 8px !important;
+  padding: 0 6px !important;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1648,7 +1674,7 @@
 
 .excalinote-root .en-toolbar-geometry {
   width: 100%;
-  padding: 4px 8px 5px;
+  padding: 2px 6px 3px;
   box-sizing: border-box;
   border-top: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.16));
   background: var(--en-ui-bg, rgba(15, 23, 42, 0.94));
@@ -1794,25 +1820,25 @@
 /* Bottom-left Compact Page Strip */
 .excalinote-root .en-page-strip {
   position: absolute;
-  left: 14px;
-  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  left: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   z-index: 45;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px 6px;
+  gap: 2px;
+  padding: 2px 5px;
   border-radius: 999px;
-  background: var(--en-ui-bg, rgba(15, 23, 42, 0.94));
+  background: var(--en-ui-bg, rgba(15, 23, 42, 0.92));
   border: 1px solid var(--en-ui-border, rgba(148, 163, 184, 0.22));
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
-  max-width: calc(100vw - 180px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  max-width: calc(100vw - 160px);
   overflow-x: auto;
   scrollbar-width: none;
   touch-action: pan-x;
 }
 
 .excalinote-root.en-dock-bottom .en-page-strip {
-  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(54px + env(safe-area-inset-bottom, 0px));
 }
 
 .excalinote-root button.en-page-badge-btn,
@@ -1845,15 +1871,15 @@
 }
 
 .excalinote-root .en-scrollbar-v {
-  top: 8px;
-  right: 4px;
-  width: 12px;
+  top: 6px;
+  right: 2px;
+  width: 8px;
 }
 
 .excalinote-root .en-scrollbar-h {
-  left: 8px;
-  bottom: 4px;
-  height: 12px;
+  left: 6px;
+  bottom: 2px;
+  height: 8px;
 }
 
 .excalinote-root .en-scrollbar-thumb {
@@ -1861,19 +1887,19 @@
   top: 0;
   left: 0;
   border-radius: 9999px;
-  background: rgba(148, 163, 184, 0.34);
+  background: rgba(148, 163, 184, 0.28);
   transition: background-color 0.12s ease;
   cursor: grab;
 }
 
 .excalinote-root .en-scrollbar-v .en-scrollbar-thumb {
-  width: 6px;
-  left: 3px;
+  width: 4px;
+  left: 2px;
 }
 
 .excalinote-root .en-scrollbar-h .en-scrollbar-thumb {
-  height: 6px;
-  top: 3px;
+  height: 4px;
+  top: 2px;
 }
 
 .excalinote-root .en-scrollbar:hover .en-scrollbar-thumb,
