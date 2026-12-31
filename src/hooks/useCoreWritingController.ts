@@ -83,8 +83,40 @@ export function useCoreWritingController(deps: CoreWritingControllerDeps): void 
     let eraserBeforeSnapshot: readonly ExcalidrawElement[] | null = null;
     let eraserWorkingElements: ExcalidrawElement[] | null = null;
     let eraserChanged = false;
+    let eraserRafId: number | null = null;
     let lassoActive = false;
     let laserActive = false;
+
+    const cancelEraserRaf = () => {
+      if (eraserRafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(eraserRafId);
+      }
+      eraserRafId = null;
+    };
+
+    const scheduleEraserPreviewFlush = () => {
+      if (eraserRafId !== null) return;
+      if (typeof requestAnimationFrame !== "function") {
+        const api = latestRef.current.deps.apiRef.current;
+        if (api && eraserWorkingElements) {
+          api.updateScene({
+            elements: eraserWorkingElements,
+            captureUpdate: CaptureUpdateAction.NEVER,
+          });
+        }
+        return;
+      }
+      eraserRafId = requestAnimationFrame(() => {
+        eraserRafId = null;
+        const api = latestRef.current.deps.apiRef.current;
+        if (api && eraserWorkingElements && activePointerId !== null) {
+          api.updateScene({
+            elements: eraserWorkingElements,
+            captureUpdate: CaptureUpdateAction.NEVER,
+          });
+        }
+      });
+    };
 
     const getCoords = (clientX: number, clientY: number) => {
       const api = latestRef.current.deps.apiRef.current;
@@ -104,6 +136,7 @@ export function useCoreWritingController(deps: CoreWritingControllerDeps): void 
     };
 
     const cleanupActiveOperation = (commit: boolean) => {
+      cancelEraserRaf();
       const { apiRef, overlayStateRef, invalidateOverlay, onSelectTool, state } =
         latestRef.current.deps;
       const api = apiRef.current;
@@ -307,10 +340,7 @@ export function useCoreWritingController(deps: CoreWritingControllerDeps): void 
           if (step.changed) {
             eraserWorkingElements = step.elements;
             eraserChanged = true;
-            api.updateScene({
-              elements: step.elements,
-              captureUpdate: CaptureUpdateAction.NEVER,
-            });
+            scheduleEraserPreviewFlush();
           }
         }
         return;

@@ -149,4 +149,23 @@ describe("fileFormat (.excalinote.md & .excalidraw.md import)", () => {
     expect(idx).toContain("Title: Sketch");
     expect(idx).toContain("Handwritten / geometric note");
   });
+
+  it("strips isDeleted tombstones and compacts excalinote-json without pretty-print bloat", () => {
+    const doc = createDefaultDocument("Compact Check");
+    const [activeRect, deletedRect] = convertToExcalidrawElements([
+      { type: "rectangle", x: 10, y: 10, width: 50, height: 50 },
+      { type: "rectangle", x: 80, y: 80, width: 60, height: 60 },
+    ]);
+    doc.elements = [activeRect, { ...deletedRect, isDeleted: true }];
+    const md = serializeExcaliNote(doc);
+    const jsonMatch = md.match(/```excalinote-json\n([\s\S]*?)\n```/);
+    expect(jsonMatch).not.toBeNull();
+    // Single-line compact JSON (no 2-space pretty-print indentation)
+    expect(jsonMatch![1]).not.toContain("\n");
+    const parsed = parseExcaliNote(md);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.doc.elements).toHaveLength(1);
+    expect(parsed.doc.elements[0].id).toBe(activeRect.id);
+  });
 });

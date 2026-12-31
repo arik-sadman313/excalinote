@@ -484,7 +484,18 @@ export function attachInputRouter(
 
   const onPointerUp = (e: PointerEvent) => finishTouchPointer(e, false);
   const onPointerCancel = (e: PointerEvent) => finishTouchPointer(e, true);
-  const onLostPointerCapture = (e: PointerEvent) => finishTouchPointer(e, true);
+  const onLostPointerCapture = (e: PointerEvent) => {
+    // Capture release fires alongside normal pointerup and finger transitions;
+    // never cancel an active multi-finger tap group unless the stage target detached.
+    if (
+      e.pointerType === "touch" &&
+      activeTouches.has(e.pointerId) &&
+      e.target instanceof Node &&
+      !e.target.isConnected
+    ) {
+      finishTouchPointer(e, false);
+    }
+  };
   const onTouchCancel = () => resetAll();
   const onVisibilityChange = () => {
     if (typeof document !== "undefined" && document.hidden) {

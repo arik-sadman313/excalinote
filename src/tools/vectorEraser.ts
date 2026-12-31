@@ -9,6 +9,127 @@ export interface ScenePoint {
   pressure: number;
 }
 
+interface ElementBBox {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+interface CachedBBoxEntry {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  angle: number;
+  versionNonce: number;
+  bbox: ElementBBox;
+}
+
+const elementBBoxCache = new WeakMap<ExcalidrawElement, CachedBBoxEntry>();
+
+/**
+ * Compute and cache world-space AABB for fast O(1) spatial pre-rejection across
+ * heavy multi-thousand stroke scenes. Supports unrotated & rotated elements cleanly.
+ */
+function getElementWorldBBox(el: ExcalidrawElement): ElementBBox {
+  const angle = el.angle ?? 0;
+  const cached = elementBBoxCache.get(el);
+  if (
+    cached &&
+    cached.x === el.x &&
+    cached.y === el.y &&
+    cached.width === el.width &&
+    cached.height === el.height &&
+    cached.angle === angle &&
+    cached.versionNonce === el.versionNonce
+  ) {
+    return cached.bbox;
+  }
+
+  let lMinX = Math.min(el.x, el.x + (el.width || 0));
+  let lMaxX = Math.max(el.x, el.x + (el.width || 0));
+  let lMinY = Math.min(el.y, el.y + (el.height || 0));
+  let lMaxY = Math.max(el.y, el.y + (el.height || 0));
+
+  const pts = (el as { points?: ReadonlyArray<readonly [number, number]> }).points;
+  if (pts && pts.length > 0) {
+    let pMinX = Infinity;
+    let pMinY = Infinity;
+    let pMaxX = -Infinity;
+    let pMaxY = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const px = el.x + pts[i][0];
+      const py = el.y + pts[i][1];
+      if (px < pMinX) pMinX = px;
+      if (py < pMinY) pMinY = py;
+      if (px > pMaxX) pMaxX = px;
+      if (py > pMaxY) pMaxY = py;
+    }
+    if (pMinX < lMinX) lMinX = pMinX;
+    if (pMinY < lMinY) lMinY = pMinY;
+    if (pMaxX > lMaxX) lMaxX = pMaxX;
+    if (pMaxY > lMaxY) lMaxY = pMaxY;
+  }
+
+  let bbox: ElementBBox;
+  if (angle === 0) {
+    bbox = { minX: lMinX, minY: lMinY, maxX: lMaxX, maxY: lMaxY };
+  } else {
+    const cx = el.x + (el.width || 0) / 2;
+    const cy = el.y + (el.height || 0) / 2;
+    const corners: Array<[number, number]> = [
+      [lMinX, lMinY],
+      [lMaxX, lMinY],
+      [lMaxX, lMaxY],
+      [lMinX, lMaxY],
+    ];
+    let wMinX = Infinity;
+    let wMinY = Infinity;
+    let wMaxX = -Infinity;
+    let wMaxY = -Infinity;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    for (const [px, py] of corners) {
+      const dx = px - cx;
+      const dy = py - cy;
+      const rx = cx + dx * cos - dy * sin;
+      const ry = cy + dx * sin + dy * cos;
+      if (rx < wMinX) wMinX = rx;
+      if (ry < wMinY) wMinY = ry;
+      if (rx > wMaxX) wMaxX = rx;
+      if (ry > wMaxY) wMaxY = ry;
+    }
+    bbox = { minX: wMinX, minY: wMinY, maxX: wMaxX, maxY: wMaxY };
+  }
+
+  elementBBoxCache.set(el, {
+    x: el.x,
+    y: el.y,
+    width: el.width,
+    height: el.height,
+    angle,
+    versionNonce: el.versionNonce,
+    bbox,
+  });
+  return bbox;
+}
+
+function isCircleOutsideElementBBox(
+  el: ExcalidrawElement,
+  cx: number,
+  cy: number,
+  padRadius: number
+): boolean {
+  const b = getElementWorldBBox(el);
+  return (
+    cx + padRadius < b.minX ||
+    cx - padRadius > b.maxX ||
+    cy + padRadius < b.minY ||
+    cy - padRadius > b.maxY
+  );
+}
+
 function makeSubstrokeId(): string {
   return `stroke_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -139,6 +260,10 @@ export function splitFreeDrawByCircle(
   const effectiveRadius = radius;
   const rawPts = el.points;
   if (rawPts.length === 0) {
+    return { changed: false, replacements: [el] };
+  }
+
+  if (isCircleOutsideElementBBox(el, cx, cy, effectiveRadius + 2)) {
     return { changed: false, replacements: [el] };
   }
 
@@ -305,11 +430,16 @@ export function doesCircleHitElement(
   const cd = el.customData as { kind?: string } | undefined;
   if (cd?.kind === "page-frame") return false;
 
+  const strokePad = Math.max(1.5, (el.strokeWidth ?? 1) * 0.5);
+  const hitRadius = radius + strokePad;
+
+  if (isCircleOutsideElementBBox(el, cx, cy, hitRadius + 1)) {
+    return false;
+  }
+
   const boxCx = el.x + el.width / 2;
   const boxCy = el.y + el.height / 2;
   const local = rotatePoint(cx, cy, boxCx, boxCy, -(el.angle ?? 0));
-  const strokePad = Math.max(1.5, (el.strokeWidth ?? 1) * 0.5);
-  const hitRadius = radius + strokePad;
 
   if (el.type === "line" || el.type === "arrow" || el.type === "freedraw") {
     const pts = (el as { points?: ReadonlyArray<readonly [number, number]> }).points ?? [];

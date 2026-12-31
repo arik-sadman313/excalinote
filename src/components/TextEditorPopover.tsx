@@ -110,17 +110,12 @@ export const TextEditorPopover: React.FC<TextEditorPopoverProps> = ({
     });
   };
 
-  const vw =
-    typeof window !== "undefined"
-      ? window.visualViewport?.width ?? window.innerWidth
-      : 1024;
-  const vh =
-    typeof window !== "undefined"
-      ? window.visualViewport?.height ?? window.innerHeight
-      : 768;
-  const boundsW = containerWidth ? Math.min(containerWidth, vw) : vw;
-  const boundsH = containerHeight ? Math.min(containerHeight, vh) : vh;
-  const pos = clampPopoverPosition(screenX, screenY, 320, 270, boundsW, boundsH, 54, 16);
+  const boundsW = containerWidth ?? 1024;
+  const boundsH = containerHeight ?? 768;
+  const compactKeyboard = boundsH < 360;
+  const estHeight = compactKeyboard ? 268 : 315;
+  const topMargin = compactKeyboard ? 6 : 44;
+  const pos = clampPopoverPosition(screenX, screenY, 320, estHeight, boundsW, boundsH, topMargin, 8);
 
   return (
     <div
@@ -211,7 +206,7 @@ export const TextEditorPopover: React.FC<TextEditorPopoverProps> = ({
       <textarea
         ref={textareaRef}
         className="en-text-input"
-        rows={3}
+        rows={compactKeyboard ? 2 : 3}
         placeholder="Type text note..."
         value={text}
         onChange={(e) => setText(e.target.value)}

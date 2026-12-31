@@ -221,15 +221,18 @@ export function serializeExcaliNote(doc: ExcaliNoteDocument): string {
     }
   }
 
+  // Persist active elements only (in-memory isDeleted tombstones stay intact for Undo/Redo)
+  const persistableElements = doc.elements.filter((el) => !el.isDeleted);
+
   const payload = {
     schemaVersion: EXCALINOTE_SCHEMA_VERSION,
     pageConfig: doc.pageConfig,
-    elements: doc.elements,
+    elements: persistableElements,
     appState: doc.appState,
     files: cleanFiles,
   };
 
-  const noteIndex = buildNoteIndex(meta.title, doc.elements, doc.pageConfig);
+  const noteIndex = buildNoteIndex(meta.title, persistableElements, doc.pageConfig);
 
   return [
     frontmatterLines.join("\n"),
@@ -238,7 +241,7 @@ export function serializeExcaliNote(doc: ExcaliNoteDocument): string {
     "",
     "%% ExcaliNote Scene Data — do not edit manually %%",
     "```excalinote-json",
-    JSON.stringify(payload, null, 2),
+    JSON.stringify(payload),
     "```",
     "",
   ].join("\n");

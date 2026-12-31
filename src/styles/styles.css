@@ -505,7 +505,7 @@
   z-index: 60;
   min-width: 240px;
   max-width: min(340px, calc(100% - 20px));
-  max-height: calc(var(--en-vv-height, 100%) - var(--en-vv-top, 0px) - 72px);
+  max-height: calc(var(--en-root-vv-height, 100%) - 54px);
   padding: 11px 12px;
   box-sizing: border-box;
   border-radius: 11px;
@@ -858,7 +858,7 @@
   top: auto;
   width: min(320px, calc(100% - 24px));
   max-width: calc(100% - 24px);
-  max-height: calc(var(--en-vv-height, 100%) - var(--en-vv-top, 0px) - 70px);
+  max-height: calc(var(--en-root-vv-height, 100%) - 14px);
   z-index: 80;
 }
 
@@ -973,8 +973,8 @@
 /* Bottom-right Zoom & Save Controls */
 .excalinote-root .en-zoom-wrap {
   position: absolute;
-  right: 8px;
-  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  right: 12px;
+  bottom: calc(8px + var(--en-statusbar-clearance, 0px) + env(safe-area-inset-bottom, 0px));
   z-index: 45;
 }
 
@@ -985,7 +985,7 @@
 }
 
 .excalinote-root.en-dock-bottom .en-zoom-wrap {
-  bottom: calc(54px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(54px + var(--en-statusbar-clearance, 0px) + env(safe-area-inset-bottom, 0px));
 }
 
 .excalinote-root .en-zoom-pill {
@@ -1153,7 +1153,7 @@
     top: calc(100% + 6px) !important;
     bottom: auto !important;
     max-width: calc(100% - 20px);
-    max-height: calc(var(--en-vv-height, 100%) - var(--en-vv-top, 0px) - 72px);
+    max-height: calc(var(--en-root-vv-height, 100%) - 54px);
     width: auto;
   }
 
@@ -1467,7 +1467,7 @@
   position: absolute;
   width: min(370px, calc(100% - 24px));
   max-width: calc(100% - 24px);
-  max-height: calc(var(--en-vv-height, 100%) - var(--en-vv-top, 0px) - 70px);
+  max-height: calc(var(--en-root-vv-height, 100%) - 14px);
   z-index: 80;
 }
 
@@ -1559,7 +1559,10 @@
 /* Modal Backdrop & Dialogs */
 .excalinote-root .en-modal-backdrop {
   position: fixed;
-  inset: 0;
+  top: var(--en-vv-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--en-vv-height, 100vh);
   z-index: 90;
   background: rgba(2, 6, 23, 0.62);
   display: flex;
@@ -1571,7 +1574,7 @@
 
 .excalinote-root .en-modal {
   width: min(780px, 100%);
-  max-height: min(90vh, 720px);
+  max-height: min(calc(var(--en-vv-height, 100vh) - 20px), 720px);
   display: flex;
   flex-direction: column;
   border-radius: 12px;

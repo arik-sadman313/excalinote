@@ -729,4 +729,50 @@ describe("0.2.0 Architecture Stabilization Verification", () => {
     await act(async () => popRoot.unmount());
     popHost.remove();
   });
+
+  it("fires 2-finger tap Undo and 3-finger tap Redo even when lostpointercapture emits between finger lifts", () => {
+    const host = document.createElement("div");
+    const canvas = document.createElement("canvas");
+    host.appendChild(canvas);
+    document.body.appendChild(host);
+
+    const onUndo = vi.fn();
+    const onRedo = vi.fn();
+    const fakeApi = {
+      getAppState: () => ({ scrollX: 0, scrollY: 0, zoom: { value: 1 }, selectedElementIds: {} }),
+      getSceneElements: () => [],
+      updateScene: vi.fn(),
+    } as never;
+
+    const detach = attachInputRouter(host, {
+      getApi: () => fakeApi,
+      isStylusOnly: () => false,
+      onUndo,
+      onRedo,
+      onBarrelToggleEraser: vi.fn(),
+    });
+
+    // Simulate realistic Chromium/WebKit 2-finger tap: pointerup(1) -> lostpointercapture(1) -> pointerup(2) -> lostpointercapture(2)
+    canvas.dispatchEvent(makePointerEvent("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 80, clientY: 120 }));
+    canvas.dispatchEvent(makePointerEvent("pointerdown", { pointerId: 2, pointerType: "touch", clientX: 140, clientY: 120 }));
+    window.dispatchEvent(makePointerEvent("pointerup", { pointerId: 1, pointerType: "touch", clientX: 80, clientY: 120 }));
+    canvas.dispatchEvent(makePointerEvent("lostpointercapture", { pointerId: 1, pointerType: "touch", clientX: 80, clientY: 120 }));
+    window.dispatchEvent(makePointerEvent("pointerup", { pointerId: 2, pointerType: "touch", clientX: 140, clientY: 120 }));
+    canvas.dispatchEvent(makePointerEvent("lostpointercapture", { pointerId: 2, pointerType: "touch", clientX: 140, clientY: 120 }));
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    expect(onRedo).toHaveBeenCalledTimes(0);
+
+    // 3-finger tap Redo with lostpointercapture interleaved before pointerup
+    canvas.dispatchEvent(makePointerEvent("pointerdown", { pointerId: 3, pointerType: "touch", clientX: 60, clientY: 120 }));
+    canvas.dispatchEvent(makePointerEvent("pointerdown", { pointerId: 4, pointerType: "touch", clientX: 120, clientY: 120 }));
+    canvas.dispatchEvent(makePointerEvent("pointerdown", { pointerId: 5, pointerType: "touch", clientX: 180, clientY: 120 }));
+    canvas.dispatchEvent(makePointerEvent("lostpointercapture", { pointerId: 3, pointerType: "touch", clientX: 60, clientY: 120 }));
+    window.dispatchEvent(makePointerEvent("pointerup", { pointerId: 3, pointerType: "touch", clientX: 60, clientY: 120 }));
+    window.dispatchEvent(makePointerEvent("pointerup", { pointerId: 4, pointerType: "touch", clientX: 120, clientY: 120 }));
+    window.dispatchEvent(makePointerEvent("pointerup", { pointerId: 5, pointerType: "touch", clientX: 180, clientY: 120 }));
+    expect(onRedo).toHaveBeenCalledTimes(1);
+
+    detach();
+    host.remove();
+  });
 });

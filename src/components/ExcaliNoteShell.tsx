@@ -403,19 +403,50 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
     activatePopover("none");
   }, [activatePopover]);
 
-  // Measure root & canvas stage + track iPadOS/mobile visualViewport for soft-keyboard clamping
+  // Measure root & canvas stage + track iPadOS/mobile visualViewport & Desktop status-bar clearance
   useEffect(() => {
     const updateVisualViewport = () => {
       const rootEl = rootRef.current;
       if (!rootEl) return;
       const vv = window.visualViewport;
-      if (vv) {
-        rootEl.style.setProperty("--en-vv-height", `${Math.round(vv.height)}px`);
-        rootEl.style.setProperty("--en-vv-top", `${Math.round(vv.offsetTop)}px`);
+      const vvH = vv ? vv.height : window.innerHeight;
+      const vvTop = vv ? vv.offsetTop : 0;
+      const vvBottom = vvTop + vvH;
+      rootEl.style.setProperty("--en-vv-height", `${Math.round(vvH)}px`);
+      rootEl.style.setProperty("--en-vv-top", `${Math.round(vvTop)}px`);
+
+      const rect = rootEl.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const visibleH = Math.max(
+          160,
+          Math.round(Math.min(rect.bottom, vvBottom) - Math.max(0, rect.top))
+        );
+        rootEl.style.setProperty("--en-root-vv-height", `${visibleH}px`);
+        setRootSize((prev) =>
+          prev.width === Math.round(rect.width) && prev.height === visibleH
+            ? prev
+            : { width: Math.round(rect.width), height: visibleH }
+        );
       } else {
-        rootEl.style.setProperty("--en-vv-height", `${window.innerHeight}px`);
-        rootEl.style.setProperty("--en-vv-top", "0px");
+        rootEl.style.setProperty("--en-root-vv-height", `${Math.round(vvH)}px`);
       }
+
+      let statusClearance = 0;
+      const statusBar = document.querySelector<HTMLElement>(".status-bar");
+      if (statusBar && rect.width > 0 && rect.height > 0) {
+        const sr = statusBar.getBoundingClientRect();
+        const overlaps =
+          sr.width > 0 &&
+          sr.height > 0 &&
+          sr.left < rect.right + 4 &&
+          sr.right > rect.right - 260 &&
+          sr.top < rect.bottom &&
+          sr.bottom > rect.bottom - 72;
+        if (overlaps) {
+          statusClearance = Math.ceil(Math.max(0, rect.bottom - sr.top) + 6);
+        }
+      }
+      rootEl.style.setProperty("--en-statusbar-clearance", `${statusClearance}px`);
     };
     updateVisualViewport();
     const vv = window.visualViewport;
@@ -431,29 +462,30 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
           if (r && r.width > 0 && r.height > 0) {
             setStageSize({ width: Math.round(r.width), height: Math.round(r.height) });
           }
+          updateVisualViewport();
         });
         ro.observe(stageRef.current);
         observers.push(ro);
       }
       if (rootRef.current) {
-        const ro = new ResizeObserver((entries) => {
-          const r = entries[0]?.contentRect;
-          if (r && r.width > 0 && r.height > 0) {
-            setRootSize({ width: Math.round(r.width), height: Math.round(r.height) });
-          }
+        const ro = new ResizeObserver(() => {
+          updateVisualViewport();
         });
         ro.observe(rootRef.current);
         observers.push(ro);
       }
     }
 
+    const layoutRef = obsidianApp?.workspace?.on?.("layout-change", updateVisualViewport);
+
     return () => {
       vv?.removeEventListener("resize", updateVisualViewport);
       vv?.removeEventListener("scroll", updateVisualViewport);
       window.removeEventListener("resize", updateVisualViewport);
       for (const ro of observers) ro.disconnect();
+      if (layoutRef) obsidianApp?.workspace?.offref?.(layoutRef);
     };
-  }, []);
+  }, [obsidianApp]);
 
   const toRootCoords = useCallback((clientX: number, clientY: number) => {
     const rect = rootRef.current?.getBoundingClientRect();

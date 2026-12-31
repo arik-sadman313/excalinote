@@ -115,4 +115,26 @@ describe("vectorEraser", () => {
     expect(res.elements[0].id).toBe(stroke.id);
     expect(res.elements[0].isDeleted).toBe(true);
   });
+
+  it("handles 3,000 freedraw strokes fast via O(1) AABB pre-rejection", () => {
+    const strokes: ExcalidrawFreeDrawElement[] = [];
+    const pts: Array<[number, number]> = Array.from({ length: 60 }, (_, k) => [k * 1.5, (k % 5) * 2]);
+    const pressures = Array.from({ length: 60 }, () => 0.5);
+    for (let i = 0; i < 3000; i++) {
+      const base = makeFreeDraw(pts, pressures);
+      strokes.push({
+        ...base,
+        id: `s_${i}`,
+        x: (i % 30) * 120,
+        y: Math.floor(i / 30) * 40,
+        width: 90,
+        height: 10,
+      });
+    }
+    const t0 = performance.now();
+    const res = applyVectorEraserAtPoint(strokes, 45, 5, 18, "by-size");
+    const elapsedMs = performance.now() - t0;
+    expect(res.changed).toBe(true);
+    expect(elapsedMs).toBeLessThan(200);
+  });
 });

@@ -95,17 +95,12 @@ export const LatexPopover: React.FC<LatexPopoverProps> = ({
     onConfirm({ tex: tex.trim(), color, fontSize });
   };
 
-  const vw =
-    typeof window !== "undefined"
-      ? window.visualViewport?.width ?? window.innerWidth
-      : 1024;
-  const vh =
-    typeof window !== "undefined"
-      ? window.visualViewport?.height ?? window.innerHeight
-      : 768;
-  const boundsW = containerWidth ? Math.min(containerWidth, vw) : vw;
-  const boundsH = containerHeight ? Math.min(containerHeight, vh) : vh;
-  const pos = clampPopoverPosition(screenX, screenY, 370, 360, boundsW, boundsH, 54, 16);
+  const boundsW = containerWidth ?? 1024;
+  const boundsH = containerHeight ?? 768;
+  const compactKeyboard = boundsH < 380;
+  const estHeight = compactKeyboard ? 280 : 350;
+  const topMargin = compactKeyboard ? 6 : 44;
+  const pos = clampPopoverPosition(screenX, screenY, 370, estHeight, boundsW, boundsH, topMargin, 8);
 
   return (
     <div
