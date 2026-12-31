@@ -213,6 +213,7 @@ export const ExcalidrawStage: React.FC<ExcalidrawStageProps> = React.memo(
     const activeToolRef = useRef(activeTool);
     activeToolRef.current = activeTool;
     const syncingPenModeRef = useRef(false);
+    const prevExToolRef = useRef<string | null>(null);
 
     const onApiReadyRef = useRef(onApiReady);
     onApiReadyRef.current = onApiReady;
@@ -285,9 +286,10 @@ export const ExcalidrawStage: React.FC<ExcalidrawStageProps> = React.memo(
           }
         }
 
-        // Sync back if Excalidraw internally flipped away from an active native tool
-        const exTool = appState.activeTool?.type;
-        if (api && exTool) {
+        // Sync back ONLY when Excalidraw's activeTool type actually changes
+        const exTool = appState.activeTool?.type ?? null;
+        if (api && exTool && exTool !== prevExToolRef.current && !appState.shouldCacheIgnoreZoom) {
+          prevExToolRef.current = exTool;
           queueMicrotask(() => {
             const current = activeToolRef.current;
             if (

@@ -64,10 +64,36 @@ export function attachInputRouter(
 
   let panPointerId: number | null = null;
   let isOneFingerPanning = false;
+  let panAnchor: {
+    startX: number;
+    startY: number;
+    curX: number;
+    curY: number;
+    startScrollX: number;
+    startScrollY: number;
+    zoom: number;
+  } | null = null;
+
   let isPinching = false;
   let suppressTouchUntilAllUp = false;
-  let prevPinchCenter: { x: number; y: number } | null = null;
-  let prevPinchDist = 0;
+  let pinchBase: {
+    startDist: number;
+    curDist: number;
+    startZoom: number;
+    startClientX: number;
+    startClientY: number;
+    anchorSceneX: number;
+    anchorSceneY: number;
+    curClientX: number;
+    curClientY: number;
+    rectLeft: number;
+    rectTop: number;
+    activated: boolean;
+  } | null = null;
+
+  let rafId: number | null = null;
+  let rafPending = false;
+  let hasQueuedTransform = false;
   let lastBarrelDownTime = 0;
   const handledStageMoves = new WeakSet<Event>();
 
@@ -83,25 +109,110 @@ export function attachInputRouter(
     }
   };
 
+  const applyPinchTransform = (ignoreZoomCache: boolean) => {
+    if (!pinchBase || !pinchBase.activated) return;
+    const api = callbacks.getApi();
+    if (!api) return;
+    const ratio = pinchBase.curDist / Math.max(8, pinchBase.startDist);
+    const nextZoom = Math.max(0.1, Math.min(5, pinchBase.startZoom * ratio));
+    const localCurX = pinchBase.curClientX - pinchBase.rectLeft;
+    const localCurY = pinchBase.curClientY - pinchBase.rectTop;
+    const nextScrollX = localCurX / nextZoom - pinchBase.anchorSceneX;
+    const nextScrollY = localCurY / nextZoom - pinchBase.anchorSceneY;
+    api.updateScene({
+      appState: {
+        zoom: { value: nextZoom as never },
+        scrollX: nextScrollX,
+        scrollY: nextScrollY,
+        selectionElement: null,
+        shouldCacheIgnoreZoom: ignoreZoomCache,
+      },
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+  };
+
+  const applyPanTransform = (ignoreZoomCache: boolean) => {
+    if (!panAnchor || !isOneFingerPanning) return;
+    const api = callbacks.getApi();
+    if (!api) return;
+    const zoom = panAnchor.zoom || 1;
+    const nextScrollX =
+      panAnchor.startScrollX + (panAnchor.curX - panAnchor.startX) / zoom;
+    const nextScrollY =
+      panAnchor.startScrollY + (panAnchor.curY - panAnchor.startY) / zoom;
+    api.updateScene({
+      appState: {
+        scrollX: nextScrollX,
+        scrollY: nextScrollY,
+        selectionElement: null,
+        shouldCacheIgnoreZoom: ignoreZoomCache,
+      },
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+  };
+
+  const flushGestureTransform = () => {
+    hasQueuedTransform = false;
+    if (isPinching && pinchBase) {
+      applyPinchTransform(true);
+    } else if (isOneFingerPanning && panAnchor) {
+      applyPanTransform(true);
+    }
+  };
+
+  const cancelScheduledFrame = () => {
+    if (rafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(rafId);
+    }
+    rafId = null;
+    rafPending = false;
+    hasQueuedTransform = false;
+  };
+
+  const scheduleTransformFlush = () => {
+    if (!rafPending) {
+      flushGestureTransform();
+      if (typeof requestAnimationFrame === "function") {
+        rafPending = true;
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          rafPending = false;
+          if (hasQueuedTransform) {
+            flushGestureTransform();
+          }
+        });
+      }
+    } else {
+      hasQueuedTransform = true;
+    }
+  };
+
   const stopOneFingerPan = () => {
     const wasPanning = isOneFingerPanning;
+    if (wasPanning && hasQueuedTransform) {
+      flushGestureTransform();
+    }
     panPointerId = null;
     isOneFingerPanning = false;
+    panAnchor = null;
     if (!wasPanning) return;
     clearShouldCacheIgnoreZoom();
   };
 
   const resetPinch = () => {
     const wasPinching = isPinching;
+    if (wasPinching && hasQueuedTransform) {
+      flushGestureTransform();
+    }
     isPinching = false;
-    prevPinchCenter = null;
-    prevPinchDist = 0;
+    pinchBase = null;
     if (wasPinching) {
       clearShouldCacheIgnoreZoom();
     }
   };
 
   const resetAll = () => {
+    cancelScheduledFrame();
     activeTouches.clear();
     tapGroup.active = false;
     tapGroup.cancelled = false;
@@ -114,10 +225,31 @@ export function attachInputRouter(
     const pts = Array.from(activeTouches.values());
     if (pts.length !== 2) return;
     const [p1, p2] = pts;
-    prevPinchDist = Math.max(8, Math.hypot(p2.x - p1.x, p2.y - p1.y));
-    prevPinchCenter = {
-      x: (p1.x + p2.x) / 2,
-      y: (p1.y + p2.y) / 2,
+    const dist = Math.max(8, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+    const cx = (p1.x + p2.x) / 2;
+    const cy = (p1.y + p2.y) / 2;
+    const api = callbacks.getApi();
+    const st = api?.getAppState();
+    const rect = stageEl.getBoundingClientRect();
+    const startZoom = st?.zoom?.value || 1;
+    const startScrollX = st?.scrollX ?? 0;
+    const startScrollY = st?.scrollY ?? 0;
+    const localStartX = cx - rect.left;
+    const localStartY = cy - rect.top;
+
+    pinchBase = {
+      startDist: dist,
+      curDist: dist,
+      startZoom,
+      startClientX: cx,
+      startClientY: cy,
+      anchorSceneX: localStartX / startZoom - startScrollX,
+      anchorSceneY: localStartY / startZoom - startScrollY,
+      curClientX: cx,
+      curClientY: cy,
+      rectLeft: rect.left,
+      rectTop: rect.top,
+      activated: false,
     };
     isPinching = true;
     suppressTouchUntilAllUp = true;
@@ -176,8 +308,7 @@ export function attachInputRouter(
         startedWithBlockingPopover: Boolean(callbacks.hasBlockingPopover?.()),
       };
       isPinching = false;
-      prevPinchCenter = null;
-      prevPinchDist = 0;
+      pinchBase = null;
 
       // Candidate for 1-finger touch pan in Stylus Only mode.
       // Intentionally do NOT call stopPropagation() so Excalidraw sees finger 1
@@ -186,11 +317,13 @@ export function attachInputRouter(
       if (callbacks.isStylusOnly() && touchPans && !suppressTouchUntilAllUp) {
         panPointerId = e.pointerId;
         isOneFingerPanning = false;
+        panAnchor = null;
       }
     } else if (activeTouches.size === 2) {
       if (activeTouches.size > tapGroup.maxTouches) {
         tapGroup.maxTouches = activeTouches.size;
       }
+      cancelScheduledFrame();
       stopOneFingerPan();
       initPinchFromActiveTouches();
     } else {
@@ -198,6 +331,7 @@ export function attachInputRouter(
         tapGroup.maxTouches = activeTouches.size;
       }
       suppressTouchUntilAllUp = true;
+      cancelScheduledFrame();
       stopOneFingerPan();
       resetPinch();
     }
@@ -223,9 +357,8 @@ export function attachInputRouter(
       tapGroup.maxDisplacement = totalDisp;
     }
 
-    // Two-finger pinch-zoom + focal pan (works across ALL tools including Pen & Stylus Only!)
-    // Excalidraw 0.18.1 skips zoom (`scaleFactor = 1`) in freedraw+penMode, so we handle it cleanly here.
-    if (isPinching && activeTouches.size === 2) {
+    // Two-finger pinch-zoom + focal pan locked to initial anchor + VSync rAF coalescing.
+    if (isPinching && activeTouches.size === 2 && pinchBase) {
       if (fromStageCapture) {
         e.preventDefault();
         e.stopPropagation();
@@ -233,52 +366,25 @@ export function attachInputRouter(
       const pts = Array.from(activeTouches.values());
       const [p1, p2] = pts;
       const curDist = Math.max(8, Math.hypot(p2.x - p1.x, p2.y - p1.y));
-      const curCenter = {
-        x: (p1.x + p2.x) / 2,
-        y: (p1.y + p2.y) / 2,
-      };
-      if (!prevPinchCenter || prevPinchDist <= 0) {
-        prevPinchDist = curDist;
-        prevPinchCenter = curCenter;
-        return;
-      }
-      const distDelta = Math.abs(curDist - prevPinchDist);
-      const centerDelta = Math.hypot(
-        curCenter.x - prevPinchCenter.x,
-        curCenter.y - prevPinchCenter.y
-      );
-      if (distDelta < 1.5 && centerDelta < 1.5) {
-        return;
+      const cx = (p1.x + p2.x) / 2;
+      const cy = (p1.y + p2.y) / 2;
+
+      pinchBase.curDist = curDist;
+      pinchBase.curClientX = cx;
+      pinchBase.curClientY = cy;
+
+      if (!pinchBase.activated) {
+        if (
+          Math.abs(curDist - pinchBase.startDist) >= 1.5 ||
+          Math.hypot(cx - pinchBase.startClientX, cy - pinchBase.startClientY) >= 1.5
+        ) {
+          pinchBase.activated = true;
+        }
       }
 
-      const api = callbacks.getApi();
-      if (api) {
-        const st = api.getAppState();
-        const curZoom = st.zoom?.value || 1;
-        const ratio = curDist / Math.max(8, prevPinchDist);
-        const nextZoom = Math.max(0.1, Math.min(5, curZoom * ratio));
-        const rect = stageEl.getBoundingClientRect();
-        const localPrevX = prevPinchCenter.x - rect.left;
-        const localPrevY = prevPinchCenter.y - rect.top;
-        const localCurX = curCenter.x - rect.left;
-        const localCurY = curCenter.y - rect.top;
-        const sceneAnchorX = localPrevX / curZoom - st.scrollX;
-        const sceneAnchorY = localPrevY / curZoom - st.scrollY;
-        const nextScrollX = localCurX / nextZoom - sceneAnchorX;
-        const nextScrollY = localCurY / nextZoom - sceneAnchorY;
-        api.updateScene({
-          appState: {
-            zoom: { value: nextZoom as never },
-            scrollX: nextScrollX,
-            scrollY: nextScrollY,
-            selectionElement: null,
-            shouldCacheIgnoreZoom: true,
-          },
-          captureUpdate: CaptureUpdateAction.NEVER,
-        });
+      if (pinchBase.activated) {
+        scheduleTransformFlush();
       }
-      prevPinchDist = curDist;
-      prevPinchCenter = curCenter;
       return;
     }
 
@@ -291,7 +397,7 @@ export function attachInputRouter(
       return;
     }
 
-    // Strictly single-finger pan in Stylus Only mode.
+    // Strictly single-finger pan in Stylus Only mode using initial anchor (zero stale getAppState race).
     const touchPans = callbacks.touchPansInStylusOnly?.() ?? true;
     if (
       activeTouches.size === 1 &&
@@ -302,24 +408,21 @@ export function attachInputRouter(
     ) {
       if (!isOneFingerPanning && totalDisp >= PAN_START_THRESHOLD_PX) {
         isOneFingerPanning = true;
+        const st = callbacks.getApi()?.getAppState();
+        panAnchor = {
+          startX: pt.startX,
+          startY: pt.startY,
+          curX: pt.x,
+          curY: pt.y,
+          startScrollX: st?.scrollX ?? 0,
+          startScrollY: st?.scrollY ?? 0,
+          zoom: st?.zoom?.value || 1,
+        };
       }
-      if (isOneFingerPanning) {
-        const dx = pt.x - pt.prevX;
-        const dy = pt.y - pt.prevY;
-        const api = callbacks.getApi();
-        if (api && (dx !== 0 || dy !== 0)) {
-          const st = api.getAppState();
-          const zoom = st.zoom?.value || 1;
-          api.updateScene({
-            appState: {
-              scrollX: st.scrollX + dx / zoom,
-              scrollY: st.scrollY + dy / zoom,
-              selectionElement: null,
-              shouldCacheIgnoreZoom: true,
-            },
-            captureUpdate: CaptureUpdateAction.NEVER,
-          });
-        }
+      if (isOneFingerPanning && panAnchor) {
+        panAnchor.curX = pt.x;
+        panAnchor.curY = pt.y;
+        scheduleTransformFlush();
       }
     }
   };

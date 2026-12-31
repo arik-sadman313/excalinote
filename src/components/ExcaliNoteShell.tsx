@@ -198,6 +198,8 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
   const overlayStateRef = useRef<OverlayStateSnapshot>(createInitialOverlayState());
   const isHydratingRef = useRef(true);
   const needsInitSyncRef = useRef(true);
+  const prevElementsRef = useRef<readonly ExcalidrawElement[] | null>(null);
+  const wasInteractingElementsRef = useRef(false);
   const prevElementsKeyRef = useRef("");
   const prevSelectedKeyRef = useRef("");
   const tempHandPrevToolRef = useRef<PrimaryToolId | null>(null);
@@ -687,14 +689,27 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         return;
       }
 
+      const isInteractingWithElements = Boolean(
+        appState.newElement ||
+          appState.resizingElement ||
+          appState.selectedElementsAreBeingDragged ||
+          appState.isRotating ||
+          appState.editingTextElement
+      );
+      const justFinishedInteraction =
+        wasInteractingElementsRef.current && !isInteractingWithElements;
+      wasInteractingElementsRef.current = isInteractingWithElements;
+
+      const skipHeavyWorkForZoom =
+        Boolean(appState.shouldCacheIgnoreZoom) &&
+        elements === prevElementsRef.current &&
+        !justFinishedInteraction;
+
       if (
+        !skipHeavyWorkForZoom &&
         !isHydratingRef.current &&
         pageConfigRef.current.mode === "page" &&
-        !appState.newElement &&
-        !appState.resizingElement &&
-        !appState.selectedElementsAreBeingDragged &&
-        !appState.isRotating &&
-        !appState.editingTextElement
+        !isInteractingWithElements
       ) {
         const constrained = constrainElementsToPages(elements, pageConfigRef.current);
         if (constrained.changed) {
@@ -706,14 +721,20 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         }
       }
 
-      const nextKey = computeElementsRevisionKey(elements);
-      if (nextKey !== prevElementsKeyRef.current) {
-        prevElementsKeyRef.current = nextKey;
-        setSceneElements([...elements]);
-        if (cadBetaEnabled) {
-          cadController.rebuildSnapAndNodes(elements);
+      prevElementsRef.current = elements;
+
+      let elementsMutated = false;
+      if (!skipHeavyWorkForZoom) {
+        const nextKey = computeElementsRevisionKey(elements);
+        if (nextKey !== prevElementsKeyRef.current) {
+          prevElementsKeyRef.current = nextKey;
+          elementsMutated = true;
+          setSceneElements([...elements]);
+          if (cadBetaEnabled) {
+            cadController.rebuildSnapAndNodes(elements);
+          }
+          invalidateOverlayRef.current();
         }
-        invalidateOverlayRef.current();
       }
 
       const selIds = Object.keys(appState.selectedElementIds || {})
@@ -729,9 +750,12 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
         return;
       }
 
-      const flags = readExcalidrawHistoryFlags(rootRef.current);
-      setCanUndo(flags.canUndo);
-      setCanRedo(flags.canRedo);
+      if (elementsMutated) {
+        const flags = readExcalidrawHistoryFlags(rootRef.current);
+        setCanUndo(flags.canUndo);
+        setCanRedo(flags.canRedo);
+        sceneStore.handleSceneContentChange(elements, files);
+      }
 
       const nextGrid = Boolean(appState.gridModeEnabled);
       setGridEnabled((prev) => (prev === nextGrid ? prev : nextGrid));
@@ -739,8 +763,6 @@ export const ExcaliNoteShell: React.FC<ExcaliNoteShellProps> = ({
       setObjectsSnapEnabled((prev) => (prev === nextSnap ? prev : nextSnap));
       const nextLibOpen = appState.openSidebar?.name === "default";
       setLibraryOpen((prev) => (prev === nextLibOpen ? prev : nextLibOpen));
-
-      sceneStore.handleSceneContentChange(elements, files);
     },
     [
       activePenIndex,

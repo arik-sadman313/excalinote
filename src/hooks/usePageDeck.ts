@@ -25,26 +25,49 @@ export function computeFitPageTransform(
   pageIndex: number,
   pageConfig: ExcaliNotePageConfig,
   stageWidth: number,
-  stageHeight: number
+  stageHeight: number,
+  focusSceneY?: number
 ): { zoom: number; scrollX: number; scrollY: number } {
   const clamped = Math.max(0, Math.min(pageConfig.pageCount - 1, pageIndex));
   const bounds = getPageBounds(clamped, pageConfig.pageWidthPx, pageConfig.pageHeightPx);
-  const padX = Math.min(28, Math.max(12, stageWidth * 0.04));
-  const padTop = 16;
-  const padBottom = 56;
-  const availW = Math.max(140, stageWidth - padX * 2);
-  const availH = Math.max(140, stageHeight - padTop - padBottom);
-  const fitZoom = Math.max(
-    0.1,
-    Math.min(
-      5,
-      Math.min(availW / pageConfig.pageWidthPx, availH / pageConfig.pageHeightPx)
-    )
-  );
-  const centerViewportY = padTop + availH / 2;
+  const padX = Math.min(20, Math.max(8, stageWidth * 0.02));
+  const padTop = 12;
+  const padBottom = 52;
+  const availW = Math.max(160, stageWidth - padX * 2);
+  const availH = Math.max(160, stageHeight - padTop - padBottom);
+  const fitWidthZoom = availW / pageConfig.pageWidthPx;
+  const fitHeightZoom = availH / pageConfig.pageHeightPx;
+
+  // For portrait pages on wide/landscape tablets & desktops, fit full page width so the page
+  // fills the screen legibly instead of shrinking down into a tiny ~44% miniature strip.
+  // For landscape pages / slides, fit both dimensions so the whole slide is visible.
+  const isLandscapePage = pageConfig.pageWidthPx > pageConfig.pageHeightPx;
+  const rawZoom = isLandscapePage
+    ? Math.min(fitWidthZoom, fitHeightZoom)
+    : fitWidthZoom;
+  const fitZoom = Math.max(0.2, Math.min(1.6, rawZoom));
+
   const scrollX = (stageWidth / fitZoom - pageConfig.pageWidthPx) / 2;
-  const scrollY =
-    centerViewportY / fitZoom - (bounds.y + pageConfig.pageHeightPx / 2);
+  const renderedHeight = pageConfig.pageHeightPx * fitZoom;
+
+  let scrollY: number;
+  if (renderedHeight <= availH) {
+    const centerViewportY = padTop + availH / 2;
+    scrollY = centerViewportY / fitZoom - (bounds.y + pageConfig.pageHeightPx / 2);
+  } else {
+    const topAlignedScrollY = -bounds.y + padTop / fitZoom;
+    const bottomAlignedScrollY =
+      (stageHeight - padBottom) / fitZoom - (bounds.y + pageConfig.pageHeightPx);
+    if (typeof focusSceneY === "number" && Number.isFinite(focusSceneY)) {
+      const targetScrollY = (stageHeight * 0.45) / fitZoom - focusSceneY;
+      scrollY = Math.max(
+        bottomAlignedScrollY,
+        Math.min(topAlignedScrollY, targetScrollY)
+      );
+    } else {
+      scrollY = topAlignedScrollY;
+    }
+  }
   return { zoom: fitZoom, scrollX, scrollY };
 }
 
@@ -158,21 +181,24 @@ export function usePageDeck({
   );
 
   const handleFitPageToScreen = useCallback(
-    (index = currentPageIndexRef.current) => {
+    (index = currentPageIndexRef.current, focusSceneY?: number) => {
       const api = apiRef.current;
       const cfg = pageConfigRef.current;
       if (!api || cfg.mode !== "page") return false;
       const clamped = Math.max(0, Math.min(cfg.pageCount - 1, index));
       const st = api.getAppState();
+      const stageRect = stageRef?.current?.getBoundingClientRect();
       const stageW =
+        (stageRect && stageRect.width > 0 ? stageRect.width : 0) ||
         stageRef?.current?.clientWidth ||
         st.width ||
         (typeof window !== "undefined" ? window.innerWidth : 900);
       const stageH =
+        (stageRect && stageRect.height > 0 ? stageRect.height : 0) ||
         stageRef?.current?.clientHeight ||
         st.height ||
         (typeof window !== "undefined" ? window.innerHeight : 700);
-      const fit = computeFitPageTransform(clamped, cfg, stageW, stageH);
+      const fit = computeFitPageTransform(clamped, cfg, stageW, stageH, focusSceneY);
       api.updateScene({
         appState: {
           zoom: { value: fit.zoom as never },
@@ -205,7 +231,7 @@ export function usePageDeck({
       const sceneY = localY / zoom - st.scrollY;
       const pageIdx = findPageIndexAtPoint(sceneX, sceneY, cfg, 6);
       if (pageIdx < 0) return false;
-      return handleFitPageToScreen(pageIdx);
+      return handleFitPageToScreen(pageIdx, sceneY);
     },
     [apiRef, handleFitPageToScreen, pageConfigRef, stageRef]
   );
